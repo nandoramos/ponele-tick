@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: dark;
+  --background: #10121d;
+  --foreground: #f3f4f6;
+  --card: #1d2030;
+  --card-foreground: #f3f4f6;
+  --popover: #1d2030;
+  --popover-foreground: #f3f4f6;
+  --primary: #a5b4fc;
+  --primary-foreground: #171b33;
+  --secondary: #292d41;
+  --secondary-foreground: #e5e7eb;
+  --muted: #24283b;
+  --muted-foreground: #a1a9bc;
+  --accent: #343a59;
+  --accent-foreground: #f3f4f6;
+  --destructive: #fb7185;
+  --border: #303346;
+  --input: #34384c;
+  --ring: #a5b4fc;
+  --radius: 0.65rem;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-md: var(--radius);
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground; }
+}
