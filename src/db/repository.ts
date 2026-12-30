@@ -76,10 +76,21 @@ export function ownerRepository(db: Database, owner: Owner) {
       const [row] = await db.select().from(items).where(ownedItem(id));
       return row;
     },
+    async getActiveItem(id: string) {
+      const [row] = await db.select().from(items).where(and(ownedItem(id), isNull(items.archivedAt), isNull(items.deletedAt)));
+      return row;
+    },
     async listActiveItems(planning?: { date: string } | { list: "week" | "month" | "someday" }) {
       const filter = planning ? ("date" in planning ? eq(items.scheduledDate, planning.date) : eq(items.flexibleList, planning.list)) : undefined;
       return db.select().from(items).where(and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt), filter))
         .orderBy(asc(sql`${items.completedAt} IS NOT NULL`), asc(items.manualOrder), desc(items.createdAt), asc(items.id));
+    },
+    async setItemCompleted(id: string, completed: boolean) {
+      const now = new Date();
+      const [row] = await db.update(items)
+        .set({ completedAt: completed ? sql`coalesce(${items.completedAt}, ${now.toISOString()}::timestamptz)` : null, updatedAt: now })
+        .where(and(ownedItem(id), eq(items.hasCheckbox, true), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
+      return row;
     },
     async setCompletedAt(id: string, completedAt: Date | null) {
       const [row] = await db.update(items).set({ completedAt, updatedAt: new Date() })

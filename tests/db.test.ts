@@ -5,6 +5,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../src/db/schema";
 import { ownerRepository } from "../src/db/repository";
+import { toTaskRow, orderTaskRows, pendingCount } from "../src/lib/tasks/rows";
+import { eq } from "drizzle-orm";
 import { defaultTaskSettings, parseTaskInput, localDate, planningPath } from "../src/lib/tasks/input";
 
 test("migración reproducible y persistencia con aislamiento entre dos cuentas", async () => {
@@ -120,4 +122,44 @@ test("validación del formulario y contexto de captura rápida", () => {
     {title:"A", time:"25:00"}, {title:"A", priority:"invalid"}, {title:"A", categoryId:"not-uuid"},
   ]) assert.equal(parseTaskInput(data(invalid), defaultTaskSettings, true).ok, false);
   assert.equal(localDate("America/Montevideo", new Date("2026-12-31T01:00:00Z")), "2026-12-30");
+});
+
+test("ticks reversibles, orden, timestamp idempotente y permisos de propietario", async () => {
+  const pg = new PGlite();
+  try {
+    const db = drizzle(pg, { schema });
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    const owner = ownerRepository(db, { id: "google:owner" });
+    const stranger = ownerRepository(db, { id: "google:stranger" });
+    await owner.ensureAccount();
+    await stranger.ensureAccount();
+    const first = await owner.createItem({ title: "Pendiente", flexibleList: "week" });
+    const event = await owner.createItem({ title: "Evento sin tick", hasCheckbox: false, isEvent: true, flexibleList: "week" });
+    const second = await owner.createItem({ title: "Otro", hasCheckbox: true, isEvent: true, flexibleList: "week" });
+    const rows = () => owner.listActiveItems({ list: "week" });
+    assert.equal(pendingCount((await rows()).map(toTaskRow)), 2);
+    const marked = await owner.setItemCompleted(second.id, true);
+    assert.ok(marked?.completedAt);
+    assert.ok(Math.abs(Date.now() - marked.completedAt.getTime()) < 10000);
+    const repeated = await owner.setItemCompleted(second.id, true);
+    assert.equal(repeated?.completedAt?.toISOString(), marked.completedAt.toISOString());
+    assert.equal((await rows()).at(-1)?.id, second.id);
+    assert.equal(orderTaskRows((await rows()).map(toTaskRow)).at(-1)?.id, second.id);
+    assert.equal(pendingCount((await rows()).map(toTaskRow)), 1);
+    assert.equal((await owner.getActiveItem(second.id))?.completedAt?.toISOString(), marked.completedAt.toISOString());
+    assert.equal(await stranger.getActiveItem(second.id), undefined);
+    assert.equal(await stranger.setItemCompleted(second.id, false), undefined);
+    assert.equal(await owner.setItemCompleted(event.id, true), undefined);
+    await owner.setItemCompleted(first.id, true);
+    assert.equal(pendingCount((await rows()).map(toTaskRow)), 0);
+    await owner.setItemCompleted(second.id, false);
+    assert.equal((await owner.getActiveItem(second.id))?.completedAt, null);
+    assert.equal(pendingCount((await rows()).map(toTaskRow)), 1);
+    assert.equal((await rows()).at(-1)?.id, first.id);
+    await db.update(schema.items).set({ archivedAt: new Date() }).where(eq(schema.items.id, second.id));
+    assert.equal(await owner.setItemCompleted(second.id, true), undefined);
+    assert.equal(await owner.getActiveItem(second.id), undefined);
+  } finally {
+    await pg.close();
+  }
 });

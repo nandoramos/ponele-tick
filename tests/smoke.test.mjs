@@ -106,6 +106,9 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
         for (const [secondaryPath] of routes.slice(5)) assert.ok(html.includes('href="' + secondaryPath + '"'));
       }
     }
+    const detailPath = "/tareas/11111111-1111-1111-1111-111111111111";
+    assert.equal((await fetch(base + detailPath, { redirect: "manual" })).status, 307);
+    assert.equal((await fetch(base + detailPath, { headers: { cookie: alice } })).status, 404);
     const invalidPage = await fetch(base + "/no-existe", { headers: { cookie: alice } });
     assert.equal(invalidPage.status, 404);
     const csrf = await fetch(base + "/api/auth/csrf", { headers: { cookie: alice } });

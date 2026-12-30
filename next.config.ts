@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:section(hoy|semana|calendario|agregar|mas|este-mes|algun-dia|categorias|busqueda|papelera|configuracion)/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      { source: "/:section(hoy|semana|calendario|agregar|mas|este-mes|algun-dia|categorias|busqueda|papelera|configuracion|tareas)/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
       { source: "/", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
     ];
   },
