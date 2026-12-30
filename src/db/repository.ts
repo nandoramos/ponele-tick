@@ -4,7 +4,7 @@ import * as schema from "./schema";
 import { categories, items, preferences, users } from "./schema";
 import { planningKey, type Planning } from "../lib/tasks/input";
 
-type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "transaction">;
+type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "delete" | "transaction">;
 export type Owner = { id: string; name?: string | null; email?: string | null };
 export type CreateItem = Pick<schema.ItemInsert, "title" | "notes" | "hasCheckbox" | "isEvent" | "priority" | "categoryId" | "scheduledTime"> & (
   { scheduledDate: string; flexibleList?: never } |
@@ -62,8 +62,37 @@ export function ownerRepository(db: Database, owner: Owner) {
         .from(categories).where(eq(categories.ownerId, owner.id)).orderBy(asc(categories.manualOrder), asc(categories.name));
     },
     async createCategory(input: { name: string; color: string; icon: string }) {
-      const [row] = await db.insert(categories).values({ ownerId: owner.id, name: input.name.trim(), color: input.color, icon: input.icon }).returning();
+      const [row] = await db.insert(categories).values({ ownerId: owner.id, name: input.name.trim(), color: input.color, icon: input.icon, manualOrder: sql`coalesce((select max(c.manual_order) from categories c where c.owner_id = ${owner.id}), -1) + 1` }).returning();
       return row;
+    },
+    async updateCategory(id: string, input: { name: string; color: string; icon: string }) {
+      const [row] = await db.update(categories).set({ name:input.name.trim(), color:input.color, icon:input.icon, updatedAt:new Date() })
+        .where(and(eq(categories.ownerId,owner.id),eq(categories.id,id))).returning();
+      return row;
+    },
+    async removeCategory(id: string) {
+      return db.transaction(async tx => {
+        const [category] = await tx.select({id:categories.id}).from(categories).where(and(eq(categories.ownerId,owner.id),eq(categories.id,id))).for("update");
+        if (!category) return false;
+        await tx.update(items).set({categoryId:null,updatedAt:new Date()}).where(and(eq(items.ownerId,owner.id),eq(items.categoryId,id)));
+        await tx.delete(categories).where(and(eq(categories.ownerId,owner.id),eq(categories.id,id)));
+        return true;
+      });
+    },
+    async reorderCategory(id: string, target: string, after: boolean) {
+      return db.transaction(async tx => {
+        await tx.select({id:users.id}).from(users).where(eq(users.id,owner.id)).for("update");
+        const rows = await tx.select({id:categories.id}).from(categories).where(eq(categories.ownerId,owner.id)).orderBy(asc(categories.manualOrder),asc(categories.name),asc(categories.id));
+        const ids=rows.map(row=>row.id);
+        if (!ids.includes(id) || !ids.includes(target)) return false;
+        if (id===target) return true;
+        ids.splice(ids.indexOf(id),1); ids.splice(ids.indexOf(target)+(after?1:0),0,id);
+        for(let i=0;i<ids.length;i++) await tx.update(categories).set({manualOrder:i}).where(and(eq(categories.ownerId,owner.id),eq(categories.id,ids[i])));
+        return true;
+      });
+    },
+    async listCategoryItems(id: string | null) {
+      return db.select().from(items).where(and(active,id===null?isNull(items.categoryId):eq(items.categoryId,id)));
     },
     async createItem(input: CreateItem) {
       const [settings] = await db.select({ defaultPriority: preferences.defaultPriority, defaultList: preferences.defaultList })

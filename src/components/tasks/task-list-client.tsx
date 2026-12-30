@@ -8,7 +8,7 @@ import { TaskRow, type RowCategory } from "./task-row";
 import type { DropTarget } from "./drag-handle";
 import { QuickAdd } from "./quick-add";
 
-export function TaskListClient({ tasks, categories, planning, mode }: { tasks: TaskRowData[]; categories: RowCategory[]; planning: Planning; mode: "manual" | "priority" }) {
+export function TaskListClient({ tasks, categories, planning, mode, showQuickAdd }: { tasks: TaskRowData[]; categories: RowCategory[]; planning: Planning; mode: "manual" | "priority"; showQuickAdd: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [optimistic, updateOptimistic] = useOptimistic(tasks,
@@ -62,7 +62,7 @@ export function TaskListClient({ tasks, categories, planning, mode }: { tasks: T
         {ordered.map(task => <TaskRow key={task.id} task={task} category={task.categoryId ? categoryMap.get(task.categoryId) : undefined} busy={pending} onToggle={toggle} manual={mode==="manual"} onDrop={target=>drop(task.id,target)} onMove={destination=>command(()=>moveTaskAction(task.id,destination))} onStep={direction=>step(task.id,direction)} />)}
       </ul> : <p className="px-3 py-4 text-sm text-muted-foreground">No hay tareas todavía.</p>}
       {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
-      <div className="border-t border-border"><QuickAdd planning={planning} /></div>
+      {showQuickAdd && <div className="border-t border-border"><QuickAdd planning={planning} /></div>}
     </div>
   );
 }

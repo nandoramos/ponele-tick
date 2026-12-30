@@ -85,3 +85,7 @@ Detalle independiente de la navegación principal, con modo edición, cambio de 
 ## Orden y movimiento
 
 Modo persistido por lista o fecha, prioridad alta/media/baja sin borrar posiciones manuales. Agarre con mouse o pulsación prolongada en pantalla táctil; menú con Subir/Bajar y Mover. El servidor valida propietario, planificación y grupo de completado, ordena el grupo completo (incluidos elementos ocultos) y mantiene el orden relativo del resto. Las tareas nuevas se insertan arriba. La validación táctil real queda pendiente.
+
+## Categorías
+
+Administración con nombre, color, diez íconos y vista previa, arrastre y botones de orden, y eliminación con confirmación que conserva las tareas sin categoría (incluida la papelera). La vista de cada categoría agrupa por planificación y permite filtros por fecha, estado y prioridad; un filtro de fecha excluye listas flexibles sin fecha. El formulario contextual preselecciona la categoría.
