@@ -78,3 +78,26 @@ export function parseTaskInput(form: FormData, defaults: TaskDefaults, quick: bo
   };
   return { ok: true, task, planning };
 }
+
+export function validTimezone(timezone?: string | null) {
+  try { new Intl.DateTimeFormat("en", { timeZone: timezone ?? "America/Montevideo" }); return timezone ?? "America/Montevideo"; }
+  catch { return "America/Montevideo"; }
+}
+
+export function localDateTime(value: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {timeZone: validTimezone(timezone), year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(value);
+  const get = (type: string) => parts.find(p => p.type === type)?.value;
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+export function parseLocalDateTime(value: string, timezone: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(value) || !isDate(value.slice(0,10))) return null;
+  const desired = Date.parse(value + ":00Z");
+  let guess = desired;
+  for (let i=0;i<4;i++) {
+    const current = Date.parse(localDateTime(new Date(guess),timezone)+":00Z");
+    if (current === desired) return new Date(guess);
+    guess += desired-current;
+  }
+  return null;
+}

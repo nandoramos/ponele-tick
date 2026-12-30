@@ -77,3 +77,7 @@ El formulario global permite nombre, planificación y categoría. Más opciones 
 ## Ticks y filas
 
 La fila común tiene un checkbox independiente del enlace de título. El tick actualiza visualmente el orden de forma optimista, guarda la hora del servidor, y revierte si falla la escritura. Se conserva la separación de pendientes y completadas por lista y la cuenta excluye los eventos sin checkbox. El detalle de lectura abre por ID del propietario; edición completa y retorno contextual en #7, recurrencia y recordatorios en sus tickets.
+
+## Detalle y planificación
+
+Detalle independiente de la navegación principal, con modo edición, cambio de planificación, corrección de finalización en zona horaria local, duplicación sin tick y borrado lógico con confirmación. El retorno usa el historial cuando se abre desde una lista; la recuperación de papelera llega en #17. Hoy actualiza la fecha al cambiar el día (también al retomar el foco), sin trasladar vencidas ni listas flexibles.

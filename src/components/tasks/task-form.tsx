@@ -1,28 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import { ChevronDown, Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { createTaskAction, type TaskActionState } from "@/lib/tasks/actions";
+import { createTaskAction, updateTaskAction, type TaskActionState } from "@/lib/tasks/actions";
 import { planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
 export const fieldClass = "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary sm:text-sm";
 
 type Category = { id: string; name: string; color: string };
-type Props = { defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
+export type EditableTask = { id: string; title: string; notes: string | null; priority: TaskDefaults["defaultPriority"]; scheduledTime: string | null; hasCheckbox: boolean; isEvent: boolean; completedLocal?: string };
+type Props = { edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
 
-export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref }: Props) {
-  const [state, action, pending] = useActionState(createTaskAction.bind(null, false), {} as TaskActionState);
+export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty }: Props) {
+  const [state, action, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
+    const result = edit ? await updateTaskAction(edit.id, previous, form) : await createTaskAction(false, previous, form);
+    if (edit && result.createdId) { onDirty?.(false); onSaved?.(); }
+    return result;
+  }, {} as TaskActionState);
   const [planning, setPlanning] = useState("date" in initialPlanning ? "date" : initialPlanning.list);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(edit?.title ?? "");
   const [date, setDate] = useState("date" in initialPlanning ? initialPlanning.date : today);
   const [category, setCategory] = useState(initialCategory ?? "");
-  const [priority, setPriority] = useState(defaults.defaultPriority);
-  const [time, setTime] = useState("");
-  const [hasCheckbox, setHasCheckbox] = useState(true);
-  const [isEvent, setIsEvent] = useState(false);
-  const [notes, setNotes] = useState("");
+  const [priority, setPriority] = useState(edit?.priority ?? defaults.defaultPriority);
+  const [time, setTime] = useState(edit?.scheduledTime?.slice(0,5) ?? "");
+  const [hasCheckbox, setHasCheckbox] = useState(edit?.hasCheckbox ?? true);
+  const [isEvent, setIsEvent] = useState(edit?.isEvent ?? false);
+  const [notes, setNotes] = useState(edit?.notes ?? "");
+  const [completion, setCompletion] = useState(edit?.completedLocal ?? "");
+  const dirty = !!edit && (title !== edit.title || planning !== ("date" in initialPlanning ? "date" : initialPlanning.list) || (planning === "date" && date !== ("date" in initialPlanning ? initialPlanning.date : today)) || category !== (initialCategory ?? "") || priority !== edit.priority || time !== (edit.scheduledTime?.slice(0,5) ?? "") || hasCheckbox !== edit.hasCheckbox || isEvent !== edit.isEvent || notes !== (edit.notes ?? "") || completion !== (edit.completedLocal ?? ""));
+  useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   return (
     <form action={action} className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-4 sm:p-6">
       <div className="space-y-2">
@@ -49,7 +57,7 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
           <input id="task-date" name="date" type="date" required value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />
         </div>}
       </div>
-      <details className="group rounded-lg border border-border">
+      <details open={edit ? true : undefined} className="group rounded-lg border border-border">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-3 text-sm font-medium text-primary focus-visible:outline-2 focus-visible:outline-ring">
           Más opciones <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
@@ -75,6 +83,10 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
               <input name="isEvent" type="checkbox" checked={isEvent} onChange={event => setIsEvent(event.target.checked)} className="size-5 accent-primary" /> Es un evento
             </label>
           </div>
+          {edit?.completedLocal && hasCheckbox && <div className="space-y-2">
+            <label htmlFor="task-completed" className="text-sm font-medium">Fecha y hora de finalización</label>
+            <input id="task-completed" type="datetime-local" name="completedAt" required value={completion} onChange={event => setCompletion(event.target.value)} className={fieldClass} />
+          </div>}
           <div className="space-y-2">
             <label htmlFor="task-notes" className="text-sm font-medium">Notas</label>
             <textarea id="task-notes" name="notes" value={notes} onChange={event => setNotes(event.target.value)} rows={3} maxLength={10000} placeholder="Detalles opcionales" className={fieldClass + " resize-y"} />
@@ -83,8 +95,8 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
       </details>
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-        <Button asChild variant="outline"><Link href={cancelHref}>Cancelar</Link></Button>
-        <Button type="submit" disabled={pending || !title.trim()}><Plus size={17} aria-hidden="true" />{pending ? "Guardando…" : "Guardar tarea"}</Button>
+        {edit ? <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Cancelar</Button> : <Button asChild variant="outline"><Link href={cancelHref}>Cancelar</Link></Button>}
+        <Button type="submit" disabled={pending || !title.trim()}>{edit ? <Save size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}{pending ? "Guardando…" : edit ? "Guardar" : "Guardar tarea"}</Button>
       </div>
     </form>
   );

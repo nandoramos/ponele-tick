@@ -18,7 +18,7 @@ export function TaskRow({ task, category, busy, onToggle }: { task: TaskRowData;
             className="size-[19px] cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed" />
         </label>
       ) : <span className="size-9 shrink-0" aria-hidden="true" />}
-      <Link href={"/tareas/" + task.id} className="flex min-h-9 min-w-0 flex-1 items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring hover:text-primary">
+      <Link href={"/tareas/" + task.id} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { try { sessionStorage.setItem("tick-origin:" + task.id, window.location.pathname + window.location.search); } catch {} } }} className="flex min-h-9 min-w-0 flex-1 items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring hover:text-primary">
         <span className={cn("line-clamp-2 break-words text-sm leading-snug", task.completed && "text-muted-foreground line-through")}>{task.title}</span>
       </Link>
       <div className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2">

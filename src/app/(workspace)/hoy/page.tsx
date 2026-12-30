@@ -2,18 +2,21 @@ import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
 import { ViewHeading } from "@/components/navigation/view";
 import { TaskList } from "@/components/tasks/task-list";
-import { formatDay, localDate } from "@/lib/tasks/input";
+import { MidnightRefresh } from "@/components/tasks/midnight-refresh";
+import { formatDay, localDate, validTimezone } from "@/lib/tasks/input";
 
 export default async function Hoy() {
   await requireAuthenticatedUser();
   const repo = process.env.DATABASE_URL ? await getMyRepository() : null;
   const settings = repo ? await repo.getPreferences() : undefined;
-  const today = localDate(settings?.timezone ?? undefined);
+  const timezone = validTimezone(settings?.timezone);
+  const today = localDate(timezone);
   const [dailyTasks, weeklyTasks, categories] = repo ? await Promise.all([
     repo.listActiveItems({ date: today }), repo.listActiveItems({ list: "week" }), repo.listCategories(),
   ]) : [[], [], []];
   return (
     <>
+      <MidnightRefresh day={today} timezone={timezone} />
       <ViewHeading title="Hoy"><span className="capitalize">{formatDay(today)}</span></ViewHeading>
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="hoy-titulo">

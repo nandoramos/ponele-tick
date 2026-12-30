@@ -85,6 +85,29 @@ export function ownerRepository(db: Database, owner: Owner) {
       return db.select().from(items).where(and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt), filter))
         .orderBy(asc(sql`${items.completedAt} IS NOT NULL`), asc(items.manualOrder), desc(items.createdAt), asc(items.id));
     },
+    async updateItem(id: string, input: CreateItem, completion?: Date) {
+      const [row] = await db.update(items).set({
+        title: input.title.trim(), notes: input.notes ?? null, hasCheckbox: input.hasCheckbox ?? true,
+        isEvent: input.isEvent ?? false, priority: input.priority ?? "medium", categoryId: input.categoryId ?? null,
+        scheduledTime: input.scheduledTime ?? null, scheduledDate: input.scheduledDate ?? null,
+        flexibleList: input.scheduledDate ? null : input.flexibleList ?? "week",
+        completedAt: input.hasCheckbox === false ? null : completion ? sql`CASE WHEN ${items.completedAt} IS NOT NULL THEN ${completion.toISOString()}::timestamptz ELSE NULL END` : sql`${items.completedAt}`,
+        updatedAt: new Date(),
+      }).where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
+      return row;
+    },
+    async duplicateItem(id: string) {
+      const [source] = await db.select().from(items).where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt)));
+      if (!source) return undefined;
+      const { title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList } = source;
+      const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList }).returning();
+      return row;
+    },
+    async trashItem(id: string) {
+      const [row] = await db.update(items).set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
+      return row;
+    },
     async setItemCompleted(id: string, completed: boolean) {
       const now = new Date();
       const [row] = await db.update(items)

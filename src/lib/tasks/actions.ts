@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
-import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath } from "./input";
+import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath, localDateTime, parseLocalDateTime, validTimezone } from "./input";
 
 export type TaskActionState = { error?: string; createdId?: string };
 
@@ -47,4 +47,60 @@ export async function setTaskCompletionAction(id: string, completed: boolean): P
   }
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/tareas/" + id]) revalidatePath(path);
   return {};
+}
+
+function refreshTaskViews(id?: string) {
+  for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/papelera"]) revalidatePath(path);
+  if (id) revalidatePath("/tareas/" + id);
+}
+
+export async function updateTaskAction(id: string, _previous: TaskActionState, form: FormData): Promise<TaskActionState> {
+  await requireAuthenticatedUser();
+  if (!isCategoryId(id) || !process.env.DATABASE_URL) return { error: "Tarea no disponible." };
+  try {
+    const repo = await getMyRepository();
+    const current = await repo.getActiveItem(id);
+    if (!current) return { error: "Tarea no disponible." };
+    const settings = await repo.getPreferences();
+    const parsed = parseTaskInput(form, settings ?? defaultTaskSettings, false);
+    if (!parsed.ok) return { error: parsed.error };
+    if (parsed.task.categoryId && !(await repo.listCategories()).some(c => c.id === parsed.task.categoryId)) return { error: "Esa categoría no está disponible." };
+    let completion: Date | undefined;
+    const raw = form.get("completedAt");
+    if (current.completedAt && parsed.task.hasCheckbox && typeof raw === "string") {
+      const timezone = validTimezone(settings?.timezone);
+      if (raw !== localDateTime(current.completedAt, timezone)) {
+        const corrected = parseLocalDateTime(raw, timezone);
+        if (!corrected || corrected.getTime() > Date.now()) return { error: "Ingresá una fecha y hora de finalización válida, no futura." };
+        completion = corrected;
+      }
+    }
+    if (!(await repo.updateItem(id, parsed.task, completion))) return { error: "Tarea no disponible." };
+  } catch { return { error: "No pudimos guardar los cambios." }; }
+  refreshTaskViews(id);
+  return { createdId: id };
+}
+
+export async function duplicateTaskAction(id: string): Promise<TaskActionState> {
+  await requireAuthenticatedUser();
+  if (!isCategoryId(id) || !process.env.DATABASE_URL) return { error: "Tarea no disponible." };
+  try {
+    const repo = await getMyRepository();
+    const task = await repo.duplicateItem(id);
+    if (!task) return { error: "Tarea no disponible." };
+    refreshTaskViews();
+    return { createdId: task.id };
+  } catch { return { error: "No pudimos duplicar la tarea." }; }
+}
+
+export async function trashTaskAction(id: string, fallback: string): Promise<TaskActionState> {
+  await requireAuthenticatedUser();
+  if (!isCategoryId(id) || !process.env.DATABASE_URL) return { error: "Tarea no disponible." };
+  try {
+    const repo = await getMyRepository();
+    if (!(await repo.trashItem(id))) return { error: "Tarea no disponible." };
+    refreshTaskViews();
+  } catch { return { error: "No pudimos enviar la tarea a la papelera." }; }
+  const safe = /^\/(hoy|este-mes|algun-dia|calendario)(\?fecha=\d{4}-\d{2}-\d{2})?$/.test(fallback) ? fallback : "/hoy";
+  redirect(safe);
 }

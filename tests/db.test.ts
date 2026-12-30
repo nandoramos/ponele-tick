@@ -7,7 +7,7 @@ import * as schema from "../src/db/schema";
 import { ownerRepository } from "../src/db/repository";
 import { toTaskRow, orderTaskRows, pendingCount } from "../src/lib/tasks/rows";
 import { eq } from "drizzle-orm";
-import { defaultTaskSettings, parseTaskInput, localDate, planningPath } from "../src/lib/tasks/input";
+import { defaultTaskSettings, parseTaskInput, localDate, planningPath, parseLocalDateTime, localDateTime } from "../src/lib/tasks/input";
 
 test("migración reproducible y persistencia con aislamiento entre dos cuentas", async () => {
   const pg = new PGlite();
@@ -162,4 +162,48 @@ test("ticks reversibles, orden, timestamp idempotente y permisos de propietario"
   } finally {
     await pg.close();
   }
+});
+
+test("edición, duplicación, papelera y cambios de período", async () => {
+  const pg = new PGlite();
+  try {
+    const db = drizzle(pg,{schema});
+    await migrate(db,{migrationsFolder:"./drizzle"});
+    const owner = ownerRepository(db,{id:"google:editor"});
+    const other = ownerRepository(db,{id:"google:other"});
+    await owner.ensureAccount(); await other.ensureAccount();
+    const task = await owner.createItem({title:"Original", scheduledDate:"2026-12-31", notes:"uno"});
+    await owner.setItemCompleted(task.id,true);
+    const corrected = parseLocalDateTime("2026-12-30T20:30","America/Montevideo");
+    assert.equal(corrected?.toISOString(),"2026-12-30T23:30:00.000Z");
+    assert.equal(localDateTime(corrected!, "America/Montevideo"),"2026-12-30T20:30");
+    assert.equal(parseLocalDateTime("2026-02-30T20:30","America/Montevideo"),null);
+    assert.equal(await other.updateItem(task.id,{title:"Ajeno"}),undefined);
+    assert.equal(await other.duplicateItem(task.id),undefined);
+    assert.equal(await other.trashItem(task.id),undefined);
+    const changed=await owner.updateItem(task.id,{title:"Editada",scheduledDate:"2026-12-31",notes:"dos\ntres",priority:"high",hasCheckbox:true,isEvent:true},corrected!);
+    assert.equal(changed?.completedAt?.toISOString(),corrected?.toISOString());
+    assert.equal(changed?.scheduledDate,"2026-12-31");
+    assert.equal(changed?.notes,"dos\ntres");
+    const duplicate=await owner.duplicateItem(task.id);
+    assert.notEqual(duplicate?.id,task.id);
+    assert.equal(duplicate?.completedAt,null);
+    assert.equal(duplicate?.scheduledDate,"2026-12-31");
+    assert.equal(duplicate?.isEvent,true);
+    const week=await owner.createItem({title:"Semana",flexibleList:"week"});
+    const month=await owner.createItem({title:"Mes",flexibleList:"month"});
+    const before=localDate("America/Montevideo",new Date("2026-12-31T23:00:00Z"));
+    const after=localDate("America/Montevideo",new Date("2027-01-01T03:00:00Z"));
+    assert.equal(before,"2026-12-31");assert.equal(after,"2027-01-01");
+    assert.equal((await owner.listActiveItems({date:before})).length,2);
+    assert.equal((await owner.listActiveItems({date:after})).length,0);
+    assert.deepEqual((await owner.listActiveItems({list:"week"})).map(t=>t.id),[week.id]);
+    assert.deepEqual((await owner.listActiveItems({list:"month"})).map(t=>t.id),[month.id]);
+    const moved=await owner.updateItem(task.id,{title:"Editada",flexibleList:"someday",hasCheckbox:true});
+    assert.equal(moved?.completedAt?.toISOString(),corrected?.toISOString());
+    assert.equal(moved?.flexibleList,"someday");
+    await owner.trashItem(task.id);
+    assert.equal(await owner.getActiveItem(task.id),undefined);
+    assert.ok((await owner.getItem(task.id))?.deletedAt);
+  } finally { await pg.close(); }
 });
