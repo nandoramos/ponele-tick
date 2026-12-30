@@ -29,6 +29,7 @@ export async function createTaskAction(quick: boolean, _previous: TaskActionStat
     return { error: "No pudimos guardar la tarea. Volvé a intentarlo." };
   }
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias"]) revalidatePath(path);
+  revalidatePath("/categorias/[id]", "page");
   if (!quick) redirect(destination);
   return { createdId };
 }
@@ -46,11 +47,13 @@ export async function setTaskCompletionAction(id: string, completed: boolean): P
     return { error: "No pudimos actualizar la tarea. Volvé a intentarlo." };
   }
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/tareas/" + id]) revalidatePath(path);
+  revalidatePath("/categorias/[id]", "page");
   return {};
 }
 
 function refreshTaskViews(id?: string) {
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/papelera"]) revalidatePath(path);
+  revalidatePath("/categorias/[id]", "page");
   if (id) revalidatePath("/tareas/" + id);
 }
 

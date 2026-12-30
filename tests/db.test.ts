@@ -242,3 +242,31 @@ test("orden independiente por lista, prioridad, arrastre y conservación de ocul
     assert.equal((await owner.getActiveItem(b.id))?.flexibleList,null);
   }finally{await pg.close();}
 });
+
+
+test("categorías: editar, ordenar, eliminar conserva los elementos y aísla cuentas",async()=>{
+  const pg=new PGlite();
+  try{
+    const db=drizzle(pg,{schema});await migrate(db,{migrationsFolder:"./drizzle"});
+    const a=ownerRepository(db,{id:"google:cat-a"}),b=ownerRepository(db,{id:"google:cat-b"});
+    await a.ensureAccount();await b.ensureAccount();
+    const initial=await a.listCategories();assert.equal(initial.length,5);
+    const c=await a.createCategory({name:"Viajes",color:"#123456",icon:"car"});
+    assert.equal((await a.listCategories()).at(-1)?.id,c.id);
+    const t=await a.createItem({title:"Reservar",categoryId:c.id,flexibleList:"month"});
+    assert.deepEqual((await a.listCategoryItems(c.id)).map(row=>row.id),[t.id]);
+    assert.equal((await b.listCategoryItems(c.id)).length,0);
+    assert.equal(await b.updateCategory(c.id,{name:"Ajena",color:"#123456",icon:"car"}),undefined);
+    assert.equal(await b.removeCategory(c.id),false);
+    assert.equal(await b.reorderCategory(c.id,(await b.listCategories())[0].id,false),false);
+    const edited=await a.updateCategory(c.id,{name:"Vacaciones",color:"#abcdef",icon:"star"});
+    assert.equal(edited?.name,"Vacaciones");
+    assert.equal(await a.reorderCategory(c.id,initial[0].id,false),true);
+    assert.equal((await a.listCategories())[0].id,c.id);
+    await a.setItemCompleted(t.id,true);
+    assert.equal(await a.removeCategory(c.id),true);
+    const preserved=await a.getActiveItem(t.id);assert.equal(preserved?.categoryId,null);assert.equal(preserved?.flexibleList,"month");assert.ok(preserved?.completedAt);
+    assert.deepEqual((await a.listCategoryItems(null)).map(row=>row.id),[t.id]);
+    await a.removeCategory(initial[0].id);await a.ensureAccount();assert.equal((await a.listCategories()).length,4);
+  }finally{await pg.close();}
+});
