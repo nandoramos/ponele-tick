@@ -83,7 +83,7 @@ export default async function SectionPage({ params, searchParams }: { params: Pr
       <>
         <ViewHeading title={destination.label} />
         {"date" in planning && <h2 className="mb-3 text-sm font-semibold capitalize">{formatDay(planning.date)}</h2>}
-        <TaskList key={"date" in planning ? planning.date : planning.list} tasks={tasks} categories={categories} planning={planning} />
+        <TaskList settings={settings} key={"date" in planning ? planning.date : planning.list} tasks={tasks} categories={categories} planning={planning} />
       </>
     );
   }

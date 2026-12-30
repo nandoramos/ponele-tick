@@ -81,3 +81,7 @@ La fila común tiene un checkbox independiente del enlace de título. El tick ac
 ## Detalle y planificación
 
 Detalle independiente de la navegación principal, con modo edición, cambio de planificación, corrección de finalización en zona horaria local, duplicación sin tick y borrado lógico con confirmación. El retorno usa el historial cuando se abre desde una lista; la recuperación de papelera llega en #17. Hoy actualiza la fecha al cambiar el día (también al retomar el foco), sin trasladar vencidas ni listas flexibles.
+
+## Orden y movimiento
+
+Modo persistido por lista o fecha, prioridad alta/media/baja sin borrar posiciones manuales. Agarre con mouse o pulsación prolongada en pantalla táctil; menú con Subir/Bajar y Mover. El servidor valida propietario, planificación y grupo de completado, ordena el grupo completo (incluidos elementos ocultos) y mantiene el orden relativo del resto. Las tareas nuevas se insertan arriba. La validación táctil real queda pendiente.

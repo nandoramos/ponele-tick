@@ -21,11 +21,11 @@ export default async function Hoy() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="hoy-titulo">
           <h2 id="hoy-titulo" className="mb-3 text-sm font-semibold">Tareas de hoy</h2>
-          <TaskList tasks={dailyTasks} categories={categories} planning={{ date: today }} />
+          <TaskList settings={settings} tasks={dailyTasks} categories={categories} planning={{ date: today }} />
         </section>
         <section aria-labelledby="semana-titulo">
           <h2 id="semana-titulo" className="mb-3 text-sm font-semibold">Esta semana</h2>
-          <TaskList tasks={weeklyTasks} categories={categories} planning={{ list: "week" }} />
+          <TaskList settings={settings} tasks={weeklyTasks} categories={categories} planning={{ list: "week" }} />
         </section>
       </div>
     </>
