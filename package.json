@@ -8,29 +8,39 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "npm run build && node --test tests/smoke.test.mjs"
+    "test": "npm run build && node --test tests/smoke.test.mjs && npm run test:db",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "test:db": "node --import tsx --test tests/db.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.6",
+    "@vercel/functions": "4.0.9",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
     "geist": "1.10.0",
     "lucide-react": "1.97.0",
     "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.18",
     "typescript": "^5"
   },
   "engines": {

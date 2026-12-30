@@ -1,0 +1,81 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
+export const planningList = pgEnum("planning_list", ["week", "month", "someday"]);
+export const priority = pgEnum("priority", ["high", "medium", "low"]);
+export const sortMode = pgEnum("sort_mode", ["manual", "priority"]);
+export const weekStart = pgEnum("week_start", ["monday", "sunday"]);
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).defaultNow().notNull();
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(), // google:<providerAccountId>, never a client-supplied email
+  name: text("name"),
+  email: text("email"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [check("users_google_identity", sql`length(${t.id}) > 7 AND left(${t.id}, 7) = 'google:'`)]);
+
+export const preferences = pgTable("preferences", {
+  ownerId: text("owner_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  defaultPriority: priority("default_priority").notNull().default("medium"),
+  defaultList: planningList("default_list").notNull().default("week"),
+  sortMode: sortMode("sort_mode").notNull().default("manual"),
+  weekStart: weekStart("week_start").notNull().default("monday"),
+  snoozeMinutes: integer("snooze_minutes").notNull().default(60),
+  timezone: text("timezone"),
+  pushEnabled: boolean("push_enabled").notNull().default(false),
+  notificationSound: boolean("notification_sound").notNull().default(true),
+  updatedAt: updatedAt(),
+}, (t) => [check("preferences_positive_snooze", sql`${t.snoozeMinutes} > 0`)]);
+
+export const categories = pgTable("categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  color: text("color").notNull(),
+  icon: text("icon").notNull(),
+  manualOrder: integer("manual_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("categories_owner_id_unique").on(t.ownerId, t.id),
+  index("categories_owner_order_idx").on(t.ownerId, t.manualOrder),
+  check("categories_nonblank_name", sql`length(btrim(${t.name})) > 0`),
+]);
+
+// Each row is a concrete item/appearance. The recurrence engine (ticket #11)
+// will add a series relation and original occurrence date. Completion remains per row.
+export const items = pgTable("items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  notes: text("notes"),
+  hasCheckbox: boolean("has_checkbox").notNull().default(true),
+  isEvent: boolean("is_event").notNull().default(false),
+  categoryId: uuid("category_id"),
+  priority: priority("priority").notNull().default("medium"),
+  scheduledDate: date("scheduled_date", { mode: "string" }),
+  flexibleList: planningList("flexible_list").default("week"),
+  scheduledTime: time("scheduled_time"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  manualOrder: integer("manual_order").notNull().default(0),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("items_owner_id_unique").on(t.ownerId, t.id),
+  // A category from a different owner is rejected even if its UUID is known.
+  // Category removal must first clear categoryId on that owner's items.
+  foreignKey({ name: "items_owner_category_fk", columns: [t.ownerId, t.categoryId], foreignColumns: [categories.ownerId, categories.id] }),
+  check("items_nonblank_title", sql`length(btrim(${t.title})) > 0`),
+  check("items_exactly_one_planning", sql`(${t.scheduledDate} IS NULL) <> (${t.flexibleList} IS NULL)`),
+  index("items_owner_date_idx").on(t.ownerId, t.scheduledDate),
+  index("items_owner_list_idx").on(t.ownerId, t.flexibleList),
+  index("items_owner_category_idx").on(t.ownerId, t.categoryId),
+]);
+
+export type Item = typeof items.$inferSelect;
+export type ItemInsert = typeof items.$inferInsert;

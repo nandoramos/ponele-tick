@@ -51,3 +51,17 @@ Se recomienda un cliente independiente para producción y otro para desarrollo/p
 Identidad estable del propietario: `google:<sub>`, derivada del identificador de cuenta verificado por Google, no del correo electrónico. No se exponen tokens del proveedor. En cada operación de datos futura, obtener la identidad de `requireAuthenticatedUser()` en el servidor y condicionar lecturas, actualizaciones y eliminaciones a ese propietario. Nunca confiar en un identificador enviado por el cliente. Los recursos de tareas, categorías y preferencias se incorporarán en los tickets correspondientes y deberán probar su propio aislamiento.
 
 Las pruebas automatizadas utilizan tokens cifrados con una clave efímera y no realizan solicitudes a Google. Para completar el ticket #2, hacer login y logout con dos cuentas reales y comprobar que no se intercambian sesiones. Repetir el aislamiento de recursos cuando se implemente la base de datos.
+
+## Base de datos
+
+Neon: proyecto independiente `ponele-tick`, ramas `preview` y `production`. Mantener credenciales y datos separados. Configurar la URL pooled como `DATABASE_URL` para la aplicación y la URL directa como `DATABASE_URL_UNPOOLED` para las migraciones; nunca guardar credenciales en Git.
+
+```sh
+npm run db:generate   # después de modificar src/db/schema.ts
+npm run db:migrate    # revisar el SQL y apuntar a la rama correcta
+npm run test:db       # PostgreSQL embebido, vacío, migraciones e aislamiento
+```
+
+Aplicar primero las migraciones a Preview; nunca migrar Production automáticamente durante el build. La primera migración define usuarios, preferencias, categorías y elementos. La identidad proviene exclusivamente de la sesión Google. La capa de acceso de servidor limita cada lectura y modificación al propietario, y la clave foránea compuesta impide asignar categorías de otros usuarios. Las preferencias nacen con los valores del MVP. La fecha de planificación es una fecha local, separada de la marca de finalización con zona horaria. Las listas flexibles no dependen de una semana o mes concreto.
+
+Cada fila de elementos representa una aparición independiente, con su propio estado y fecha de finalización. El motor y la relación con las series recurrentes se incorporarán en #11; los formularios y operaciones de UI se incorporarán en tickets posteriores.
