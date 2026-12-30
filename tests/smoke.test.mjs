@@ -14,7 +14,7 @@ async function withServer(configured, verify) {
   const base = `http://127.0.0.1:${port}`;
   const secret = randomBytes(32).toString("base64url");
   const env = { ...process.env };
-  for (const key of ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "AUTH_TRUST_HOST"]) delete env[key];
+  for (const key of ["DATABASE_URL", "DATABASE_URL_UNPOOLED", "AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "AUTH_TRUST_HOST"]) delete env[key];
   Object.assign(env, {
     AUTH_URL: base,
     AUTH_TRUST_HOST: "true",
@@ -79,6 +79,28 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
     assert.equal(privatePage.status, 200);
     assert.match(await privatePage.text(), /alice@example.test/);
     assert.equal((await fetch(base + "/", { headers: { cookie: alice }, redirect: "manual" })).status, 307);
+    const routes = [
+      ["/hoy", "Hoy"], ["/semana", "Semana"], ["/agregar", "Agregar"],
+      ["/calendario", "Calendario"], ["/mas", "Más"], ["/este-mes", "Este mes"],
+      ["/algun-dia", "Algún día"], ["/categorias", "Categorías"],
+      ["/busqueda", "Búsqueda"], ["/papelera", "Papelera"], ["/configuracion", "Configuración"],
+    ];
+    for (const [path, label] of routes) {
+      const guest = await fetch(base + path, { redirect: "manual" });
+      assert.equal(guest.status, 307, path + " protege el acceso");
+      const authenticated = await fetch(base + path, { headers: { cookie: alice } });
+      assert.equal(authenticated.status, 200, path);
+      assert.match(authenticated.headers.get("cache-control"), /no-store/);
+      const html = await authenticated.text();
+      assert.match(html, /aria-label="Navegación de escritorio"/);
+      assert.match(html, /aria-label="Navegación inferior"/);
+      assert.match(html, new RegExp("<h1[^>]*>" + label + "</h1>"));
+      if (path === "/mas") {
+        for (const [secondaryPath] of routes.slice(5)) assert.ok(html.includes('href="' + secondaryPath + '"'));
+      }
+    }
+    const invalidPage = await fetch(base + "/no-existe", { headers: { cookie: alice } });
+    assert.equal(invalidPage.status, 404);
     const csrf = await fetch(base + "/api/auth/csrf", { headers: { cookie: alice } });
     const csrfToken = (await csrf.json()).csrfToken;
     assert.ok(csrfToken);
