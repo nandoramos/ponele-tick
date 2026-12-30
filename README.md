@@ -65,3 +65,7 @@ npm run test:db       # PostgreSQL embebido, vacío, migraciones e aislamiento
 Aplicar primero las migraciones a Preview; nunca migrar Production automáticamente durante el build. La primera migración define usuarios, preferencias, categorías y elementos. La identidad proviene exclusivamente de la sesión Google. La capa de acceso de servidor limita cada lectura y modificación al propietario, y la clave foránea compuesta impide asignar categorías de otros usuarios. Las preferencias nacen con los valores del MVP. La fecha de planificación es una fecha local, separada de la marca de finalización con zona horaria. Las listas flexibles no dependen de una semana o mes concreto.
 
 Cada fila de elementos representa una aparición independiente, con su propio estado y fecha de finalización. El motor y la relación con las series recurrentes se incorporarán en #11; los formularios y operaciones de UI se incorporarán en tickets posteriores.
+
+## Navegación
+
+La pantalla privada comparte el layout de navegación de escritorio y celular (punto de corte de 768 px). Los destinos tienen URLs independientes y permiten navegación de historial con enlaces Next.js. Las pantallas sin funcionalidad implementada muestran un estado provisional; creación de tareas, detalles, listas y filtros se desarrollan en sus tickets correspondientes. Al implementar detalle, usar navegación por historial para regresar al origen conservando filtros y scroll.
