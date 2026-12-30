@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
-import { defaultTaskSettings, localDate, parseTaskInput, planningPath } from "./input";
+import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath } from "./input";
 
 export type TaskActionState = { error?: string; createdId?: string };
 
@@ -31,4 +31,20 @@ export async function createTaskAction(quick: boolean, _previous: TaskActionStat
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias"]) revalidatePath(path);
   if (!quick) redirect(destination);
   return { createdId };
+}
+
+
+export async function setTaskCompletionAction(id: string, completed: boolean): Promise<{ error?: string }> {
+  await requireAuthenticatedUser();
+  if (!isCategoryId(id) || typeof completed !== "boolean") return { error: "Tarea inválida." };
+  if (!process.env.DATABASE_URL) return { error: "La base de datos aún no está configurada." };
+  try {
+    const repo = await getMyRepository();
+    const item = await repo.setItemCompleted(id, completed);
+    if (!item) return { error: "Esa tarea no está disponible." };
+  } catch {
+    return { error: "No pudimos actualizar la tarea. Volvé a intentarlo." };
+  }
+  for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/tareas/" + id]) revalidatePath(path);
+  return {};
 }

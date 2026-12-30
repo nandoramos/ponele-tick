@@ -73,3 +73,7 @@ La pantalla privada comparte el layout de navegación de escritorio y celular (p
 ## Creación de tareas
 
 El formulario global permite nombre, planificación y categoría. Más opciones incluye prioridad, hora, tick, evento y notas. Se inicializan las cinco categorías acordadas una sola vez por cuenta, incluso para usuarios preexistentes (migración 0001). La captura rápida del final de cada lista conserva su contexto; una tarea creada desde el formulario navega hacia su lista o fecha. El tick de las filas es solo visual hasta #6, el calendario completo se incorpora en #14 y la recurrencia/recordatorios en sus tickets.
+
+## Ticks y filas
+
+La fila común tiene un checkbox independiente del enlace de título. El tick actualiza visualmente el orden de forma optimista, guarda la hora del servidor, y revierte si falla la escritura. Se conserva la separación de pendientes y completadas por lista y la cuenta excluye los eventos sin checkbox. El detalle de lectura abre por ID del propietario; edición completa y retorno contextual en #7, recurrencia y recordatorios en sus tickets.
