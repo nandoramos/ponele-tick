@@ -1,12 +1,15 @@
 import { LogOut } from "lucide-react";
 import { signOut } from "@/auth";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
+import { getMyRepository } from "@/db/session";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
 export default async function Hoy() {
   const user = await requireAuthenticatedUser();
+  // Local auth-only smoke tests can run without a database; deployed apps provision one.
+  if (process.env.DATABASE_URL) await getMyRepository();
 
   async function logout() {
     "use server";
