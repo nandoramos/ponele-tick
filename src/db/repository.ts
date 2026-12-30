@@ -3,12 +3,20 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, users } from "./schema";
 
-type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update">;
+type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "transaction">;
 export type Owner = { id: string; name?: string | null; email?: string | null };
-type CreateItem = Pick<schema.ItemInsert, "title" | "notes" | "hasCheckbox" | "isEvent" | "priority" | "categoryId" | "scheduledTime"> & (
+export type CreateItem = Pick<schema.ItemInsert, "title" | "notes" | "hasCheckbox" | "isEvent" | "priority" | "categoryId" | "scheduledTime"> & (
   { scheduledDate: string; flexibleList?: never } |
   { scheduledDate?: never; flexibleList?: NonNullable<schema.ItemInsert["flexibleList"]> }
 );
+
+const initialCategories = [
+  { name: "Casa", color: "#fbbf24", icon: "house" },
+  { name: "Deporte", color: "#34d399", icon: "dumbbell" },
+  { name: "Trabajo", color: "#818cf8", icon: "briefcase" },
+  { name: "Personal", color: "#f472b6", icon: "user" },
+  { name: "Facu", color: "#38bdf8", icon: "heart" },
+] as const;
 
 // Internal data layer. In application code, construct only from a verified server session.
 export function ownerRepository(db: Database, owner: Owner) {
@@ -17,11 +25,22 @@ export function ownerRepository(db: Database, owner: Owner) {
   return {
     async ensureAccount() {
       const profile = { name: owner.name ?? null, email: owner.email ?? null };
-      await db.insert(users).values({ id: owner.id, ...profile }).onConflictDoUpdate({
+      await db.transaction(async tx => {
+      await tx.insert(users).values({ id: owner.id, ...profile }).onConflictDoUpdate({
         target: users.id, set: { ...profile, updatedAt: new Date() },
         setWhere: sql`${users.name} IS DISTINCT FROM ${profile.name} OR ${users.email} IS DISTINCT FROM ${profile.email}`,
       });
-      await db.insert(preferences).values({ ownerId: owner.id }).onConflictDoNothing();
+      await tx.insert(preferences).values({ ownerId: owner.id }).onConflictDoNothing();
+      const claimed = await tx.update(preferences).set({ categoriesInitialized: true })
+        .where(and(eq(preferences.ownerId, owner.id), eq(preferences.categoriesInitialized, false))).returning({ ownerId: preferences.ownerId });
+      if (claimed.length) {
+        const existing = await tx.select({ name: categories.name }).from(categories).where(eq(categories.ownerId, owner.id));
+        const names = new Set(existing.map(row => row.name.toLowerCase()));
+        const seeds = initialCategories.map((category, index) => ({ ...category, manualOrder: index, ownerId: owner.id }))
+          .filter(category => !names.has(category.name.toLowerCase()));
+        if (seeds.length) await tx.insert(categories).values(seeds);
+      }
+      });
     },
     async getPreferences() {
       const [row] = await db.select().from(preferences).where(eq(preferences.ownerId, owner.id));
@@ -33,17 +52,23 @@ export function ownerRepository(db: Database, owner: Owner) {
       const [row] = await db.update(preferences).set({ defaultPriority, defaultList, sortMode, weekStart, snoozeMinutes, timezone, pushEnabled, notificationSound, updatedAt: new Date() }).where(eq(preferences.ownerId, owner.id)).returning();
       return row;
     },
+    async listCategories() {
+      return db.select({ id: categories.id, name: categories.name, color: categories.color, icon: categories.icon })
+        .from(categories).where(eq(categories.ownerId, owner.id)).orderBy(asc(categories.manualOrder), asc(categories.name));
+    },
     async createCategory(input: { name: string; color: string; icon: string }) {
       const [row] = await db.insert(categories).values({ ownerId: owner.id, name: input.name.trim(), color: input.color, icon: input.icon }).returning();
       return row;
     },
     async createItem(input: CreateItem) {
+      const [settings] = await db.select({ defaultPriority: preferences.defaultPriority, defaultList: preferences.defaultList })
+        .from(preferences).where(eq(preferences.ownerId, owner.id));
       const [row] = await db.insert(items).values({
         ownerId: owner.id, title: input.title.trim(), notes: input.notes,
-        hasCheckbox: input.hasCheckbox, isEvent: input.isEvent, priority: input.priority,
+        hasCheckbox: input.hasCheckbox, isEvent: input.isEvent, priority: input.priority ?? settings?.defaultPriority ?? "medium",
         categoryId: input.categoryId, scheduledTime: input.scheduledTime,
         scheduledDate: input.scheduledDate ?? null,
-        flexibleList: input.scheduledDate ? null : input.flexibleList ?? "week",
+        flexibleList: input.scheduledDate ? null : input.flexibleList ?? settings?.defaultList ?? "week",
       }).returning();
       return row;
     },
@@ -51,8 +76,9 @@ export function ownerRepository(db: Database, owner: Owner) {
       const [row] = await db.select().from(items).where(ownedItem(id));
       return row;
     },
-    async listActiveItems() {
-      return db.select().from(items).where(and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt)))
+    async listActiveItems(planning?: { date: string } | { list: "week" | "month" | "someday" }) {
+      const filter = planning ? ("date" in planning ? eq(items.scheduledDate, planning.date) : eq(items.flexibleList, planning.list)) : undefined;
+      return db.select().from(items).where(and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt), filter))
         .orderBy(asc(sql`${items.completedAt} IS NOT NULL`), asc(items.manualOrder), desc(items.createdAt), asc(items.id));
     },
     async setCompletedAt(id: string, completedAt: Date | null) {

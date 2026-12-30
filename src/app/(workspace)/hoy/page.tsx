@@ -1,20 +1,28 @@
-import { ListTodo } from "lucide-react";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
-import { EmptyView, ViewHeading } from "@/components/navigation/view";
+import { getMyRepository } from "@/db/session";
+import { ViewHeading } from "@/components/navigation/view";
+import { TaskList } from "@/components/tasks/task-list";
+import { formatDay, localDate } from "@/lib/tasks/input";
 
 export default async function Hoy() {
   await requireAuthenticatedUser();
+  const repo = process.env.DATABASE_URL ? await getMyRepository() : null;
+  const settings = repo ? await repo.getPreferences() : undefined;
+  const today = localDate(settings?.timezone ?? undefined);
+  const [dailyTasks, weeklyTasks, categories] = repo ? await Promise.all([
+    repo.listActiveItems({ date: today }), repo.listActiveItems({ list: "week" }), repo.listCategories(),
+  ]) : [[], [], []];
   return (
     <>
-      <ViewHeading title="Hoy" />
+      <ViewHeading title="Hoy"><span className="capitalize">{formatDay(today)}</span></ViewHeading>
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="hoy-titulo">
           <h2 id="hoy-titulo" className="mb-3 text-sm font-semibold">Tareas de hoy</h2>
-          <EmptyView icon={ListTodo} title="Tus tareas del día aparecerán acá" />
+          <TaskList tasks={dailyTasks} categories={categories} planning={{ date: today }} />
         </section>
         <section aria-labelledby="semana-titulo">
           <h2 id="semana-titulo" className="mb-3 text-sm font-semibold">Esta semana</h2>
-          <EmptyView icon={ListTodo} title="Tus pendientes de la semana aparecerán acá" />
+          <TaskList tasks={weeklyTasks} categories={categories} planning={{ list: "week" }} />
         </section>
       </div>
     </>
