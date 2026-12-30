@@ -27,6 +27,7 @@ export const preferences = pgTable("preferences", {
   timezone: text("timezone"),
   pushEnabled: boolean("push_enabled").notNull().default(false),
   notificationSound: boolean("notification_sound").notNull().default(true),
+  categoriesInitialized: boolean("categories_initialized").notNull().default(false),
   updatedAt: updatedAt(),
 }, (t) => [check("preferences_positive_snooze", sql`${t.snoozeMinutes} > 0`)]);
 

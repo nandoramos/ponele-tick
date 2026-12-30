@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../src/db/schema";
 import { ownerRepository } from "../src/db/repository";
+import { defaultTaskSettings, parseTaskInput, localDate, planningPath } from "../src/lib/tasks/input";
 
 test("migración reproducible y persistencia con aislamiento entre dos cuentas", async () => {
   const pg = new PGlite();
@@ -24,7 +25,12 @@ test("migración reproducible y persistencia con aislamiento entre dos cuentas",
     assert.equal((await bob.getPreferences()).snoozeMinutes, 60);
     assert.equal((await bob.getPreferences()).sortMode, "manual");
 
-    const category = await alice.createCategory({ name: "Facu", color: "#38bdf8", icon: "heart" });
+    assert.deepEqual((await alice.listCategories()).map(c => c.name), ["Casa", "Deporte", "Trabajo", "Personal", "Facu"]);
+    assert.equal((await bob.listCategories()).length, 5);
+    assert.notEqual((await alice.listCategories())[0].id, (await bob.listCategories())[0].id);
+    const category = (await alice.listCategories()).find(c => c.name === "Facu")!;
+    await alice.ensureAccount();
+    assert.equal((await alice.listCategories()).length, 5);
     const quick = await alice.createItem({ title: "  Comprar maderas  " });
     assert.equal(quick.title, "Comprar maderas");
     assert.equal(quick.priority, "medium");
@@ -65,7 +71,53 @@ test("migración reproducible y persistencia con aislamiento entre dos cuentas",
     await assert.rejects(db.insert(schema.items).values({ ownerId: "google:alice", title: "Inválida", scheduledDate: "2026-12-30", flexibleList: "week" }), /Failed query/);
     await assert.rejects(db.insert(schema.items).values({ ownerId: "google:alice", title: "Inválida", scheduledDate: null, flexibleList: null }), /Failed query/);
     assert.equal((await alice.getItem(quick.id))?.flexibleList, "week");
+    await alice.updatePreferences({ defaultList: "month", defaultPriority: "high" });
+    const custom = await alice.createItem({ title: "Con preferencias" });
+    assert.equal(custom.flexibleList, "month");
+    assert.equal(custom.priority, "high");
+    const context = await alice.createItem({ title: "Contexto", scheduledDate: "2026-12-31", priority: "low" });
+    assert.equal(context.scheduledDate, "2026-12-31");
+    assert.equal(context.flexibleList, null);
+    assert.equal(context.priority, "low");
+    assert.deepEqual((await alice.listActiveItems({ date: "2026-12-31" })).map(t => t.id), [context.id]);
+    assert.ok((await alice.listActiveItems({ list: "month" })).some(t => t.id === custom.id));
+    assert.equal((await bob.listActiveItems({ list: "month" })).length, 0);
   } finally {
     await pg.close();
   }
+});
+
+test("validación del formulario y contexto de captura rápida", () => {
+  const data = (values: Record<string, string | undefined>) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(values)) if (value !== undefined) form.set(key, value);
+    return form;
+  };
+  const quick = parseTaskInput(data({title: "  Gotas  "}), defaultTaskSettings, true);
+  assert.ok(quick.ok);
+  assert.equal(quick.task.title, "Gotas");
+  assert.equal(quick.task.flexibleList, "week");
+  assert.equal(quick.task.priority, "medium");
+  assert.equal(quick.task.hasCheckbox, true);
+  assert.equal(quick.task.categoryId, null);
+  const event = parseTaskInput(data({ title: "Médico", planning: "date", date: "2026-12-31", time: "13:30", priority: "high", categoryId: "11111111-1111-1111-1111-111111111111", checkboxConfigured: "1", isEvent: "on", hasCheckbox: "on", notes: "  Llevar estudios  " }), { defaultList: "month", defaultPriority: "low" }, false);
+  assert.ok(event.ok);
+  assert.equal(event.task.scheduledDate, "2026-12-31");
+  assert.equal(event.task.scheduledTime, "13:30");
+  assert.equal(event.task.hasCheckbox, true);
+  assert.equal(event.task.isEvent, true);
+  assert.equal(event.task.priority, "high");
+  assert.equal(event.task.notes, "Llevar estudios");
+  assert.equal(planningPath(event.planning, "2026-12-30"), "/calendario?fecha=2026-12-31");
+  const noCheck = parseTaskInput(data({title: "Evento sin tick", checkboxConfigured: "1", isEvent: "on"}), {defaultList: "someday", defaultPriority: "low"}, false);
+  assert.ok(noCheck.ok);
+  assert.equal(noCheck.task.hasCheckbox, false);
+  assert.equal(noCheck.task.isEvent, true);
+  assert.equal(noCheck.task.flexibleList, "someday");
+  assert.equal(noCheck.task.priority, "low");
+  for (const invalid of [
+    {title:"   "}, {title:"A", planning:"date", date:"2026-02-30"},
+    {title:"A", time:"25:00"}, {title:"A", priority:"invalid"}, {title:"A", categoryId:"not-uuid"},
+  ]) assert.equal(parseTaskInput(data(invalid), defaultTaskSettings, true).ok, false);
+  assert.equal(localDate("America/Montevideo", new Date("2026-12-31T01:00:00Z")), "2026-12-30");
 });

@@ -69,3 +69,7 @@ Cada fila de elementos representa una aparición independiente, con su propio es
 ## Navegación
 
 La pantalla privada comparte el layout de navegación de escritorio y celular (punto de corte de 768 px). Los destinos tienen URLs independientes y permiten navegación de historial con enlaces Next.js. Las pantallas sin funcionalidad implementada muestran un estado provisional; creación de tareas, detalles, listas y filtros se desarrollan en sus tickets correspondientes. Al implementar detalle, usar navegación por historial para regresar al origen conservando filtros y scroll.
+
+## Creación de tareas
+
+El formulario global permite nombre, planificación y categoría. Más opciones incluye prioridad, hora, tick, evento y notas. Se inicializan las cinco categorías acordadas una sola vez por cuenta, incluso para usuarios preexistentes (migración 0001). La captura rápida del final de cada lista conserva su contexto; una tarea creada desde el formulario navega hacia su lista o fecha. El tick de las filas es solo visual hasta #6, el calendario completo se incorpora en #14 y la recurrencia/recordatorios en sus tickets.

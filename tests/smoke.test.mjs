@@ -95,6 +95,13 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
       assert.match(html, /aria-label="Navegación de escritorio"/);
       assert.match(html, /aria-label="Navegación inferior"/);
       assert.match(html, new RegExp("<h1[^>]*>" + label + "</h1>"));
+      if (path === "/agregar") {
+        assert.match(html, /Nombre/);
+        assert.match(html, /Planificación/);
+        assert.match(html, /Más opciones/);
+        assert.match(html, /Guardar tarea/);
+      }
+      if (path === "/hoy") assert.match(html, /Agregar tarea/);
       if (path === "/mas") {
         for (const [secondaryPath] of routes.slice(5)) assert.ok(html.includes('href="' + secondaryPath + '"'));
       }

@@ -1,0 +1,1 @@
+ALTER TABLE "preferences" ADD COLUMN "categories_initialized" boolean DEFAULT false NOT NULL;
