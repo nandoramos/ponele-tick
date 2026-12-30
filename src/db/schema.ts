@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 export const planningList = pgEnum("planning_list", ["week", "month", "someday"]);
 export const priority = pgEnum("priority", ["high", "medium", "low"]);
@@ -22,6 +22,7 @@ export const preferences = pgTable("preferences", {
   defaultPriority: priority("default_priority").notNull().default("medium"),
   defaultList: planningList("default_list").notNull().default("week"),
   sortMode: sortMode("sort_mode").notNull().default("manual"),
+  listSortModes: jsonb("list_sort_modes").$type<Record<string, "manual" | "priority">>().notNull().default({}),
   weekStart: weekStart("week_start").notNull().default("monday"),
   snoozeMinutes: integer("snooze_minutes").notNull().default(60),
   timezone: text("timezone"),

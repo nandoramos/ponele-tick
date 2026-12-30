@@ -1,0 +1,1 @@
+ALTER TABLE "preferences" ADD COLUMN "list_sort_modes" jsonb DEFAULT '{}'::jsonb NOT NULL;

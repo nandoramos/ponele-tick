@@ -207,3 +207,38 @@ test("edición, duplicación, papelera y cambios de período", async () => {
     assert.ok((await owner.getItem(task.id))?.deletedAt);
   } finally { await pg.close(); }
 });
+
+test("orden independiente por lista, prioridad, arrastre y conservación de ocultos",async()=>{
+  const pg=new PGlite();
+  try{
+    const db=drizzle(pg,{schema});await migrate(db,{migrationsFolder:"./drizzle"});
+    const owner=ownerRepository(db,{id:"google:sorter"}), other=ownerRepository(db,{id:"google:sort-other"});
+    await owner.ensureAccount();await other.ensureAccount();
+    const a=await owner.createItem({title:"A",priority:"high",flexibleList:"week"});
+    const b=await owner.createItem({title:"B",priority:"low",flexibleList:"week"});
+    const c=await owner.createItem({title:"C",priority:"medium",flexibleList:"week"});
+    const done=await owner.createItem({title:"Hecha",flexibleList:"week"});
+    await owner.setItemCompleted(done.id,true);
+    const ids=async()=>orderTaskRows((await owner.listActiveItems({list:"week"})).map(toTaskRow)).map(t=>t.id);
+    assert.deepEqual(await ids(),[c.id,b.id,a.id,done.id]);
+    await owner.setListSortMode({list:"week"},"priority");
+    assert.equal((await owner.getPreferences()).listSortModes["list:week"],"priority");
+    assert.equal((await owner.getPreferences()).listSortModes["list:month"],undefined);
+    assert.equal((await other.getPreferences()).listSortModes["list:week"],undefined);
+    assert.deepEqual(orderTaskRows((await owner.listActiveItems({list:"week"})).map(toTaskRow),"priority").map(t=>t.id),[a.id,c.id,b.id,done.id]);
+    await owner.setListSortMode({list:"week"},"manual");
+    assert.deepEqual(await ids(),[c.id,b.id,a.id,done.id]);
+    assert.equal(await owner.moveItem(a.id,{list:"week"},c.id,false),true);
+    assert.deepEqual(await ids(),[a.id,c.id,b.id,done.id]);
+    assert.equal(await owner.moveItem(a.id,{list:"week"},done.id,true),false);
+    assert.equal(await other.moveItem(a.id,{list:"month"}),false);
+    assert.equal(await owner.moveItem(done.id,{list:"month"}),true);
+    assert.ok((await owner.getActiveItem(done.id))?.completedAt);
+    assert.equal((await owner.getActiveItem(done.id))?.flexibleList,"month");
+    const fresh=await owner.createItem({title:"Nueva",flexibleList:"week"});
+    assert.deepEqual(await ids(),[fresh.id,a.id,c.id,b.id]);
+    assert.equal(await owner.moveItem(b.id,{date:"2027-01-02"}),true);
+    assert.equal((await owner.getActiveItem(b.id))?.scheduledDate,"2027-01-02");
+    assert.equal((await owner.getActiveItem(b.id))?.flexibleList,null);
+  }finally{await pg.close();}
+});

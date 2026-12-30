@@ -101,3 +101,12 @@ export function parseLocalDateTime(value: string, timezone: string): Date | null
   }
   return null;
 }
+
+export function planningKey(planning: Planning) { return "date" in planning ? "date:" + planning.date : "list:" + planning.list; }
+export function planningFromKey(key: unknown): Planning | null {
+  if (typeof key !== "string") return null;
+  if (key.startsWith("date:") && isDate(key.slice(5))) return {date:key.slice(5)};
+  const list = key.slice(5);
+  if (key.startsWith("list:") && isFlexibleList(list)) return {list};
+  return null;
+}

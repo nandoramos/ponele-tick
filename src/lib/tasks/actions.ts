@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
-import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath, localDateTime, parseLocalDateTime, validTimezone } from "./input";
+import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath, localDateTime, parseLocalDateTime, validTimezone, planningFromKey } from "./input";
 
 export type TaskActionState = { error?: string; createdId?: string };
 
@@ -103,4 +103,26 @@ export async function trashTaskAction(id: string, fallback: string): Promise<Tas
   } catch { return { error: "No pudimos enviar la tarea a la papelera." }; }
   const safe = /^\/(hoy|este-mes|algun-dia|calendario)(\?fecha=\d{4}-\d{2}-\d{2})?$/.test(fallback) ? fallback : "/hoy";
   redirect(safe);
+}
+
+export async function setListSortAction(key: string, mode: "manual" | "priority"): Promise<{error?: string}> {
+  await requireAuthenticatedUser();
+  const plan = planningFromKey(key);
+  if (!plan || (mode !== "manual" && mode !== "priority") || !process.env.DATABASE_URL) return {error:"Orden inválido."};
+  try { const repo = await getMyRepository(); await repo.setListSortMode(plan, mode); }
+  catch { return {error:"No pudimos guardar el orden."}; }
+  refreshTaskViews();
+  return {};
+}
+
+export async function moveTaskAction(id: string, key: string, targetId?: string, after = false): Promise<{error?: string}> {
+  await requireAuthenticatedUser();
+  const plan = planningFromKey(key);
+  if (!plan || !isCategoryId(id) || (targetId !== undefined && !isCategoryId(targetId)) || typeof after !== "boolean" || !process.env.DATABASE_URL) return {error:"Movimiento inválido."};
+  try {
+    const repo = await getMyRepository();
+    if (!(await repo.moveItem(id, plan, targetId, after))) return {error:"No se puede mover a ese grupo."};
+  } catch { return {error:"No pudimos mover la tarea."}; }
+  refreshTaskViews(id);
+  return {};
 }

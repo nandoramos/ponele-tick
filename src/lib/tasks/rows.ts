@@ -13,8 +13,9 @@ export function toTaskRow(task: Item): TaskRowData {
   return { id, title, hasCheckbox, isEvent, priority, categoryId, scheduledTime, manualOrder, completed: hasCheckbox && task.completedAt !== null, createdAt: task.createdAt.toISOString() };
 }
 
-export function orderTaskRows(rows: readonly TaskRowData[]) {
-  return [...rows].sort((a,b) => Number(a.completed) - Number(b.completed) || a.manualOrder - b.manualOrder || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+export function orderTaskRows(rows: readonly TaskRowData[], mode: "manual" | "priority" = "manual") {
+  const rank = {high:0,medium:1,low:2};
+  return [...rows].sort((a,b) => Number(a.completed) - Number(b.completed) || (mode === "priority" ? rank[a.priority] - rank[b.priority] : 0) || a.manualOrder - b.manualOrder || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
 
 export function pendingCount(rows: readonly TaskRowData[]) {

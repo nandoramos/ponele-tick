@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, users } from "./schema";
+import { planningKey, type Planning } from "../lib/tasks/input";
 
 type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "transaction">;
 export type Owner = { id: string; name?: string | null; email?: string | null };
@@ -21,6 +22,10 @@ const initialCategories = [
 // Internal data layer. In application code, construct only from a verified server session.
 export function ownerRepository(db: Database, owner: Owner) {
   if (!owner.id.startsWith("google:") || owner.id.length <= 7) throw new Error("Identidad inválida.");
+  const active = and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt));
+  const byPlan = (plan: Planning) => "date" in plan ? eq(items.scheduledDate, plan.date) : eq(items.flexibleList, plan.list);
+  const completionGroup = (completed: boolean) => sql`(${items.completedAt} IS NOT NULL) = ${completed}`;
+  const newRank = (plan: Planning, completed = false) => sql<number>`coalesce((select min(i.manual_order) from items i where i.owner_id = ${owner.id} and i.deleted_at is null and i.archived_at is null and (i.completed_at is not null) = ${completed} and ${"date" in plan ? sql`i.scheduled_date = ${plan.date}` : sql`i.flexible_list = ${plan.list}`}), 0) - 1`;
   const ownedItem = (id: string) => and(eq(items.ownerId, owner.id), eq(items.id, id));
   return {
     async ensureAccount() {
@@ -65,6 +70,7 @@ export function ownerRepository(db: Database, owner: Owner) {
         .from(preferences).where(eq(preferences.ownerId, owner.id));
       const [row] = await db.insert(items).values({
         ownerId: owner.id, title: input.title.trim(), notes: input.notes,
+        manualOrder: newRank(input.scheduledDate ? {date:input.scheduledDate} : {list:input.flexibleList ?? settings?.defaultList ?? "week"}),
         hasCheckbox: input.hasCheckbox, isEvent: input.isEvent, priority: input.priority ?? settings?.defaultPriority ?? "medium",
         categoryId: input.categoryId, scheduledTime: input.scheduledTime,
         scheduledDate: input.scheduledDate ?? null,
@@ -100,13 +106,39 @@ export function ownerRepository(db: Database, owner: Owner) {
       const [source] = await db.select().from(items).where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt)));
       if (!source) return undefined;
       const { title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList } = source;
-      const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList }).returning();
+      const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList, manualOrder: newRank(scheduledDate ? {date:scheduledDate} : {list:flexibleList ?? "week"}) }).returning();
       return row;
     },
     async trashItem(id: string) {
       const [row] = await db.update(items).set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
       return row;
+    },
+    async setListSortMode(plan: Planning, mode: "manual" | "priority") {
+      await db.update(preferences).set({ listSortModes: sql`jsonb_set(${preferences.listSortModes}, ARRAY[${planningKey(plan)}]::text[], to_jsonb(${mode}::text), true)` })
+        .where(eq(preferences.ownerId, owner.id));
+    },
+    async moveItem(id: string, plan: Planning, targetId?: string, after = false) {
+      return db.transaction(async tx => {
+        await tx.select({id:users.id}).from(users).where(eq(users.id,owner.id)).for("update");
+        const [source] = await tx.select().from(items).where(and(active,eq(items.id,id)));
+        if (!source) return false;
+        const completed = source.completedAt !== null;
+        const candidates = await tx.select({id:items.id}).from(items).where(and(active,byPlan(plan),completionGroup(completed)))
+          .orderBy(asc(items.manualOrder),desc(items.createdAt),asc(items.id));
+        const ids = candidates.map(row => row.id).filter(candidate => candidate !== id);
+        if (targetId === id) return true;
+        if (targetId && !ids.includes(targetId)) return false;
+        const index = targetId ? ids.indexOf(targetId)+(after ? 1:0) : 0;
+        ids.splice(index,0,id);
+        // Relative order of hidden candidates is preserved; only the source changes position.
+        for (let i=0;i<ids.length;i++) {
+          await tx.update(items).set(ids[i]===id ? {
+            scheduledDate: "date" in plan ? plan.date : null, flexibleList: "list" in plan ? plan.list : null, manualOrder:i, updatedAt:new Date(),
+          } : {manualOrder:i}).where(and(active,eq(items.id,ids[i])));
+        }
+        return true;
+      });
     },
     async setItemCompleted(id: string, completed: boolean) {
       const now = new Date();
