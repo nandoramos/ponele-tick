@@ -1,28 +1,97 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { encode } from "next-auth/jwt";
 
-test("la página inicial está disponible en español y en modo oscuro", async () => {
+async function withServer(configured, verify) {
   const socket = createServer();
   await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
-  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], { stdio: "ignore" });
+  const base = `http://127.0.0.1:${port}`;
+  const secret = randomBytes(32).toString("base64url");
+  const env = { ...process.env };
+  for (const key of ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "AUTH_TRUST_HOST"]) delete env[key];
+  Object.assign(env, {
+    AUTH_URL: base,
+    AUTH_TRUST_HOST: "true",
+    AUTH_SECRET: configured ? secret : "",
+    AUTH_GOOGLE_ID: configured ? "test-client.apps.googleusercontent.com" : "",
+    AUTH_GOOGLE_SECRET: configured ? "test-only-not-a-real-secret" : "",
+  });
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], { env, stdio: "ignore" });
   try {
     let response;
     for (let i = 0; i < 100; i++) {
-      try { response = await fetch(`http://127.0.0.1:${port}`); break; }
+      try { response = await fetch(base); break; }
       catch { await delay(200); }
     }
     assert.ok(response, "El servidor no respondió");
     assert.equal(response.status, 200);
+    await verify({ base, secret, response });
+  } finally {
+    server.kill();
+  }
+}
+
+test("sin credenciales, muestra el acceso deshabilitado y protege los datos", async () => {
+  await withServer(false, async ({ base, response }) => {
     const html = await response.text();
     assert.match(html, /<html[^>]*lang="es"/);
     assert.match(html, /<html[^>]*class="[^"]*\bdark\b/);
     assert.match(html, /Ponele Tick/);
-  } finally {
-    server.kill();
-  }
+    assert.match(html, /Estamos preparando el acceso con Google/);
+    assert.equal((await fetch(base + "/api/auth/providers")).status, 503);
+    assert.equal((await fetch(base + "/api/me")).status, 401);
+    assert.equal((await fetch(base + "/hoy", { redirect: "manual" })).status, 307);
+  });
+});
+
+test("Google es el único proveedor y las sesiones se aíslan por identidad verificada", async () => {
+  await withServer(true, async ({ base, secret, response }) => {
+    assert.match(await response.text(), /Continuar con Google/);
+    const providers = await (await fetch(base + "/api/auth/providers")).json();
+    assert.deepEqual(Object.keys(providers), ["google"]);
+    assert.equal((await fetch(base + "/api/me")).status, 401);
+    assert.equal((await fetch(base + "/hoy", { redirect: "manual" })).status, 307);
+
+    // Tokens sintéticos firmados únicamente con la clave efímera del proceso de prueba.
+    const salt = "authjs.session-token";
+    const sessionCookie = async (ownerId, email) => {
+      const token = await encode({ secret, salt, token: { ownerId, email, name: email } });
+      return `${salt}=${token}`;
+    };
+    const alice = await sessionCookie("google:alice", "alice@example.test");
+    const bob = await sessionCookie("google:bob", "bob@example.test");
+    const me = async (cookie, query = "") => fetch(base + "/api/me" + query, { headers: { cookie } });
+    const a = await me(alice, "?userId=google:bob");
+    assert.equal(a.status, 200);
+    assert.match(a.headers.get("cache-control"), /no-store/);
+    assert.equal((await a.json()).id, "google:alice");
+    assert.equal((await (await me(bob, "?userId=google:alice")).json()).id, "google:bob");
+    assert.equal((await me(alice.slice(0, -12) + "alterado")).status, 401);
+    const invalid = await encode({ secret, salt, token: { email: "no-owner@example.test" } });
+    assert.equal((await me(`${salt}=${invalid}`)).status, 401);
+    const privatePage = await fetch(base + "/hoy", { headers: { cookie: alice } });
+    assert.equal(privatePage.status, 200);
+    assert.match(await privatePage.text(), /alice@example.test/);
+    assert.equal((await fetch(base + "/", { headers: { cookie: alice }, redirect: "manual" })).status, 307);
+    const csrf = await fetch(base + "/api/auth/csrf", { headers: { cookie: alice } });
+    const csrfToken = (await csrf.json()).csrfToken;
+    assert.ok(csrfToken);
+    const csrfCookies = csrf.headers.getSetCookie().map(value => value.split(";")[0]);
+    const signout = await fetch(base + "/api/auth/signout", {
+      method: "POST",
+      headers: { cookie: [alice, ...csrfCookies].join("; "), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ csrfToken, callbackUrl: base + "/" }),
+      redirect: "manual",
+    });
+    assert.ok(signout.status === 302 || signout.status === 303);
+    assert.ok(signout.headers.getSetCookie().some(value => value.startsWith(salt + "=") && /Max-Age=0/i.test(value)));
+    assert.equal((await fetch(base + "/hoy", { redirect: "manual" })).status, 307);
+
+  });
 });
