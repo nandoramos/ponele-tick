@@ -50,6 +50,13 @@
       "when": 1798683524510,
       "tag": "0006_pretty_invaders",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798683873724,
+      "tag": "0007_fearless_cloak",
+      "breakpoints": true
     }
   ]
 }

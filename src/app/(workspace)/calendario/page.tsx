@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Repeat2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Repeat2, Bell } from "lucide-react";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
 import { ViewHeading } from "@/components/navigation/view";
@@ -54,7 +54,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
              {rows.slice(0,3).map(task=><div key={task.id} className={cn("flex min-w-0 items-center gap-1 rounded bg-background/50 px-1 py-0.5 text-[11px]",task.completedAt&&"text-muted-foreground line-through")}>
                <span className="size-1.5 shrink-0 rounded-full" style={{backgroundColor:task.categoryId?categoryMap.get(task.categoryId)?.color??"#9ca3af":"#9ca3af"}}/>
                <span className="min-w-0 flex-1 truncate">{task.title}</span>
-               {task.isEvent&&<CalendarDays size={11} className="shrink-0"/>}{task.seriesId&&<Repeat2 size={11} className="shrink-0"/>}
+               {task.isEvent&&<CalendarDays size={11} className="shrink-0"/>}{task.seriesId&&<Repeat2 size={11} className="shrink-0"/>}{task.reminders.length>0&&<Bell size={11} className="shrink-0"/>}
              </div>)}
              {rows.length>3&&<p className="px-1 text-[11px] text-muted-foreground">+{rows.length-3} más</p>}
            </div>

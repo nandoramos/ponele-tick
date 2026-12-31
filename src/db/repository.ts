@@ -12,7 +12,7 @@ import { type RecurrenceRule } from "../lib/recurrence/rules";
 
 type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "delete" | "transaction">;
 export type Owner = { id: string; name?: string | null; email?: string | null };
-export type CreateItem = Pick<schema.ItemInsert, "title" | "notes" | "hasCheckbox" | "isEvent" | "priority" | "categoryId" | "scheduledTime"> & (
+export type CreateItem = Pick<schema.ItemInsert, "title" | "notes" | "hasCheckbox" | "isEvent" | "priority" | "categoryId" | "scheduledTime" | "reminders"> & (
   { scheduledDate: string; flexibleList?: never } |
   { scheduledDate?: never; flexibleList?: NonNullable<schema.ItemInsert["flexibleList"]> }
 );
@@ -143,7 +143,7 @@ export function ownerRepository(db: Database, owner: Owner) {
         ownerId: owner.id, title: input.title.trim(), notes: input.notes,
         manualOrder: newRank(input.scheduledDate ? {date:input.scheduledDate} : {list:input.flexibleList ?? settings?.defaultList ?? "week"}),
         hasCheckbox: input.hasCheckbox, isEvent: input.isEvent, priority: input.priority ?? settings?.defaultPriority ?? "medium",
-        categoryId: input.categoryId, scheduledTime: input.scheduledTime,
+        categoryId: input.categoryId, scheduledTime: input.scheduledTime, reminders:input.reminders??[],notificationNotBefore:new Date(),
         scheduledDate: input.scheduledDate ?? null,
         flexibleList: input.scheduledDate ? null : input.flexibleList ?? settings?.defaultList ?? "week",
       }).returning();
@@ -151,7 +151,7 @@ export function ownerRepository(db: Database, owner: Owner) {
     },
     async createRecurringItem(input:CreateItem, rule:RecurrenceRule) {
       if(!input.scheduledDate) throw new Error("Fecha de inicio obligatoria.");
-      const [series]=await db.insert(recurrenceSeries).values({ownerId:owner.id,title:input.title.trim(),notes:input.notes,hasCheckbox:input.hasCheckbox,isEvent:input.isEvent,categoryId:input.categoryId,priority:input.priority,scheduledTime:input.scheduledTime,startDate:input.scheduledDate,rule}).returning();
+      const [series]=await db.insert(recurrenceSeries).values({ownerId:owner.id,title:input.title.trim(),notes:input.notes,hasCheckbox:input.hasCheckbox,isEvent:input.isEvent,categoryId:input.categoryId,priority:input.priority,scheduledTime:input.scheduledTime,reminders:input.reminders??[],notificationNotBefore:new Date(),startDate:input.scheduledDate,rule}).returning();
       return series;
     },
     async getSeries(id:string,date?:string){
@@ -184,18 +184,18 @@ export function ownerRepository(db: Database, owner: Owner) {
         return db.transaction(async tx=>{
           const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId!))).for("update");
           if(!series)return undefined;
-          const fields:TemplateFields={title:input.title.trim(),notes:input.notes??null,hasCheckbox:input.hasCheckbox??true,isEvent:input.isEvent??false,priority:input.priority??"medium",categoryId:input.categoryId??null,scheduledTime:input.scheduledTime??null};
+          const fields:TemplateFields={title:input.title.trim(),notes:input.notes??null,hasCheckbox:input.hasCheckbox??true,isEvent:input.isEvent??false,priority:input.priority??"medium",categoryId:input.categoryId??null,scheduledTime:input.scheduledTime??null,reminders:input.reminders??[]};
           const versions=revisedVersions(series,current.occurrenceDate!,scope,fields,rule);
           const changed={...series,versions};
           // A selected appearance must still be present if changing its pattern.
           if(rule&&!occursOn(changed,current.occurrenceDate!))return undefined;
-          await tx.update(recurrenceSeries).set({versions,updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
+          await tx.update(recurrenceSeries).set({versions,notificationNotBefore:new Date(),updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
           const rows=await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),isNull(items.deletedAt),isNull(items.archivedAt),isNull(items.completedAt),scope==="future"?gte(items.occurrenceDate,current.occurrenceDate!):undefined)).for("update");
           for(const row of rows){
             if(row.recurrenceException&&row.id!==id)continue;
             const date=row.occurrenceDate!;
             const matches=occursOn(changed,date);
-            await tx.update(items).set({...fieldsOf(effectiveVersion(changed,date)),recurrenceSuppressed:!matches,recurrenceException:false,updatedAt:new Date()}).where(and(eq(items.ownerId,owner.id),eq(items.id,row.id)));
+            await tx.update(items).set({...fieldsOf(effectiveVersion(changed,date)),recurrenceSuppressed:!matches,recurrenceException:false,notificationNotBefore:new Date(),updatedAt:new Date()}).where(and(eq(items.ownerId,owner.id),eq(items.id,row.id)));
           }
           const [result]=await tx.select().from(items).where(ownedItem(id));
           return result;
@@ -206,7 +206,7 @@ export function ownerRepository(db: Database, owner: Owner) {
         title: input.title.trim(), notes: input.notes ?? null, hasCheckbox: input.hasCheckbox ?? true,
         recurrenceException: !!current.seriesId,
         isEvent: input.isEvent ?? false, priority: input.priority ?? "medium", categoryId: input.categoryId ?? null,
-        scheduledTime: input.scheduledTime ?? null, scheduledDate: input.scheduledDate ?? null,
+        scheduledTime: input.scheduledTime ?? null, reminders:input.reminders??[],notificationNotBefore:new Date(), scheduledDate: input.scheduledDate ?? null,
         flexibleList: input.scheduledDate ? null : input.flexibleList ?? "week",
         completedAt: input.hasCheckbox === false ? null : completion ? sql`CASE WHEN ${items.completedAt} IS NOT NULL THEN ${completion.toISOString()}::timestamptz ELSE NULL END` : sql`${items.completedAt}`,
         updatedAt: new Date(),
@@ -216,8 +216,8 @@ export function ownerRepository(db: Database, owner: Owner) {
     async duplicateItem(id: string) {
       const [source] = await db.select().from(items).where(and(active,eq(items.id,id)));
       if (!source) return undefined;
-      const { title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList } = source;
-      const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList, manualOrder: newRank(scheduledDate ? {date:scheduledDate} : {list:flexibleList ?? "week"}) }).returning();
+      const { title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList,reminders } = source;
+      const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList,reminders,notificationNotBefore:new Date(), manualOrder: newRank(scheduledDate ? {date:scheduledDate} : {list:flexibleList ?? "week"}) }).returning();
       return row;
     },
     async trashItem(id: string, scope: SeriesScope="single") {
@@ -352,7 +352,7 @@ export function ownerRepository(db: Database, owner: Owner) {
       return db.transaction(async tx => {
         await tx.select({id:users.id}).from(users).where(eq(users.id,owner.id)).for("update");
         const [source] = await tx.select().from(items).where(and(active,eq(items.id,id)));
-        if (!source || (source.seriesId && (!("date" in plan) || plan.date!==source.scheduledDate))) return false;
+        if (!source || (source.reminders.length>0 && !("date" in plan)) || (source.seriesId && (!("date" in plan) || plan.date!==source.scheduledDate))) return false;
         const completed = source.completedAt !== null;
         const candidates = await tx.select({id:items.id}).from(items).where(and(active,byPlan(plan),completionGroup(completed)))
           .orderBy(asc(items.manualOrder),desc(items.createdAt),asc(items.id));
@@ -364,7 +364,7 @@ export function ownerRepository(db: Database, owner: Owner) {
         // Relative order of hidden candidates is preserved; only the source changes position.
         for (let i=0;i<ids.length;i++) {
           await tx.update(items).set(ids[i]===id ? {
-            scheduledDate: "date" in plan ? plan.date : null, flexibleList: "list" in plan ? plan.list : null, manualOrder:i, updatedAt:new Date(),
+            scheduledDate: "date" in plan ? plan.date : null, flexibleList: "list" in plan ? plan.list : null, manualOrder:i, ...(source.scheduledDate!==("date" in plan?plan.date:null)?{notificationNotBefore:new Date()}:{}),updatedAt:new Date(),
           } : {manualOrder:i}).where(and(active,eq(items.id,ids[i])));
         }
         return true;

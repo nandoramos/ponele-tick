@@ -125,3 +125,7 @@ Preferencias persistidas por cuenta: planificación y prioridad iniciales, orden
 ## PWA (#19)
 
 Manifiesto instalable y modo independiente, iconos PNG (incluido maskable), registro de service worker sin guardar datos privados ni encolar mutaciones, aviso de desconexión y página de error de red. Desde Chrome Android: menú ⋮ > Instalar aplicación / Agregar a pantalla principal, o botón de instalación en Configuración cuando el navegador lo ofrece. La web y la aplicación instalada utilizan el mismo origen, cuenta y base. Pruebas HTTP locales del manifiesto, dimensiones y worker; faltan instalación, login y sincronización cruzada en un Android físico. No se afirma que estén comprobados.
+
+## Configuración de recordatorios (#20)
+
+Cada aparición admite cero a veinte avisos independientes, relativos al horario programado (inicio o minutos antes) o a una hora local explícita en la fecha de la tarea. No se requiere hora de tarea si el aviso es explícito; sí fecha concreta. Cada aviso tiene identidad estable, texto opcional y posposición individual o general. Las series heredan sus avisos en cada aparición; las excepciones y cambios de alcance conservan el modelo de historial. Se calcula la hora real en la zona del usuario: un horario local inexistente por cambio de hora no se programa (no se desplaza). No se permite mover elementos con avisos a listas sin fecha sin quitar los avisos primero. Configuración y cálculo verificados; el envío push y la programación automática aún no están habilitados.

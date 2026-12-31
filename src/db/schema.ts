@@ -1,3 +1,4 @@
+import type { ReminderConfig } from "../lib/reminders/config";
 import type { SeriesVersion, SeriesCancellation } from "../lib/recurrence/series";
 import type { RecurrenceRule } from "../lib/recurrence/rules";
 import { sql } from "drizzle-orm";
@@ -61,6 +62,7 @@ export const recurrenceSeries = pgTable("recurrence_series", {
   startDate:date("start_date",{mode:"string"}).notNull(),
   scheduledTime:time("scheduled_time"),
   rule:jsonb("rule").$type<RecurrenceRule>().notNull(),
+  reminders:jsonb("reminders").$type<ReminderConfig[]>().notNull().default([]),
   versions:jsonb("versions").$type<SeriesVersion[]>().notNull().default([]),
   cancellations:jsonb("cancellations").$type<SeriesCancellation[]>().notNull().default([]),
   archivedAt:timestamp("archived_at",{withTimezone:true}),
@@ -87,6 +89,7 @@ export const items = pgTable("items", {
   seriesDeletionId: uuid("series_deletion_id"),
   archiveBatchId: uuid("archive_batch_id"),
   notificationNotBefore:timestamp("notification_not_before",{withTimezone:true}),
+  reminders:jsonb("reminders").$type<ReminderConfig[]>().notNull().default([]),
   title: text("title").notNull(),
   notes: text("notes"),
   hasCheckbox: boolean("has_checkbox").notNull().default(true),

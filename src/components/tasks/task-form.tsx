@@ -8,16 +8,18 @@ import { Button } from "@/components/ui/button";
 import { createTaskAction, updateTaskAction, type TaskActionState } from "@/lib/tasks/actions";
 import { scopeLabels, type SeriesScope } from "@/lib/recurrence/series";
 import type { RecurrenceRule } from "@/lib/recurrence/rules";
+import type { ReminderConfig } from "@/lib/reminders/config";
+import { ReminderFields } from "./reminder-fields";
 import { RecurrenceFields } from "./recurrence-fields";
 import { isDate, planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
 export const fieldClass = "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary sm:text-sm";
 
 type Category = { id: string; name: string; color: string };
-export type EditableTask = { id: string; title: string; notes: string | null; priority: TaskDefaults["defaultPriority"]; scheduledTime: string | null; hasCheckbox: boolean; isEvent: boolean; completedLocal?: string };
-type Props = { recurringRule?:RecurrenceRule; seriesStart?:string; planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
+export type EditableTask = { id: string; title: string; notes: string | null; priority: TaskDefaults["defaultPriority"]; scheduledTime: string | null; hasCheckbox: boolean; isEvent: boolean; completedLocal?: string; reminders?:ReminderConfig[] };
+type Props = { defaultSnooze?:number; recurringRule?:RecurrenceRule; seriesStart?:string; planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
 
-export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked, recurringRule, seriesStart }: Props) {
+export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked, recurringRule, seriesStart, defaultSnooze=60 }: Props) {
   const router=useRouter();
   const [state, action, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
     try {
@@ -37,9 +39,10 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
   const [isEvent, setIsEvent] = useState(edit?.isEvent ?? false);
   const [notes, setNotes] = useState(edit?.notes ?? "");
   const [completion, setCompletion] = useState(edit?.completedLocal ?? "");
+  const [reminders,setReminders]=useState<ReminderConfig[]>(edit?.reminders??[]);
   const [scope,setScope]=useState<SeriesScope>("single");
   const [changeRule,setChangeRule]=useState(false);
-  const dirty = !!edit && (scope!=="single" || changeRule || title !== edit.title || planning !== ("date" in initialPlanning ? "date" : initialPlanning.list) || (planning === "date" && date !== ("date" in initialPlanning ? initialPlanning.date : today)) || category !== (initialCategory ?? "") || priority !== edit.priority || time !== (edit.scheduledTime?.slice(0,5) ?? "") || hasCheckbox !== edit.hasCheckbox || isEvent !== edit.isEvent || notes !== (edit.notes ?? "") || completion !== (edit.completedLocal ?? ""));
+  const dirty = !!edit && (scope!=="single" || changeRule || JSON.stringify(reminders)!==JSON.stringify(edit.reminders??[]) || title !== edit.title || planning !== ("date" in initialPlanning ? "date" : initialPlanning.list) || (planning === "date" && date !== ("date" in initialPlanning ? initialPlanning.date : today)) || category !== (initialCategory ?? "") || priority !== edit.priority || time !== (edit.scheduledTime?.slice(0,5) ?? "") || hasCheckbox !== edit.hasCheckbox || isEvent !== edit.isEvent || notes !== (edit.notes ?? "") || completion !== (edit.completedLocal ?? ""));
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   return (
     <form action={action} className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-4 sm:p-6">
@@ -103,6 +106,7 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
             <label htmlFor="task-completed" className="text-sm font-medium">Fecha y hora de finalización</label>
             <input id="task-completed" type="datetime-local" name="completedAt" required value={completion} onChange={event => setCompletion(event.target.value)} className={fieldClass} />
           </div>}
+          <ReminderFields reminders={reminders} onChange={setReminders} hasDate={planning==="date"&&isDate(date)} scheduledTime={time} defaultSnooze={defaultSnooze} fieldClass={fieldClass}/>
           {!edit && planning==="date" && isDate(date) && <RecurrenceFields key={date} date={date} fieldClass={fieldClass}/>}
           {recurringRule && scope!=="single" && <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={changeRule} onChange={e=>setChangeRule(e.target.checked)} className="accent-primary"/> Cambiar patrón de repetición</label>
