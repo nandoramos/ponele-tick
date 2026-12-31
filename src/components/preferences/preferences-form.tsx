@@ -37,7 +37,7 @@ export function PreferencesForm({values}:{values:PreferenceValues}){
    </section>
    <div className="flex flex-wrap items-center gap-3">
      <Button type="submit" disabled={pending}><Save size={16}/>{pending?"Guardando…":"Guardar cambios"}</Button>
-     {state.saved&&<p role="status" className="text-sm text-emerald-400">Configuración guardada.</p>}
+     {state.saved&&<p role="status" className="text-sm text-primary">Configuración guardada.</p>}
      {state.error&&<p role="alert" className="text-sm text-destructive">{state.error}</p>}
    </div>
  </form>;

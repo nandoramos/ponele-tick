@@ -4,24 +4,28 @@
 
 :root {
   color-scheme: dark;
-  --background: #10121d;
-  --foreground: #f3f4f6;
-  --card: #1d2030;
-  --card-foreground: #f3f4f6;
-  --popover: #1d2030;
-  --popover-foreground: #f3f4f6;
-  --primary: #a5b4fc;
-  --primary-foreground: #171b33;
-  --secondary: #292d41;
-  --secondary-foreground: #e5e7eb;
-  --muted: #24283b;
-  --muted-foreground: #a1a9bc;
-  --accent: #343a59;
-  --accent-foreground: #f3f4f6;
-  --destructive: #fb7185;
-  --border: #303346;
-  --input: #34384c;
-  --ring: #a5b4fc;
+  /* Lima eléctrica — identidad visual de Ponele Tick. */
+  --background: #11120D;
+  --foreground: #F8FAED;
+  --card: #24271A;
+  --card-foreground: #F8FAED;
+  --popover: #24271A;
+  --popover-foreground: #F8FAED;
+  --primary: #D0F542;
+  --primary-foreground: #11120D;
+  --secondary: #303622;
+  --secondary-foreground: #F8FAED;
+  --muted: #2C3024;
+  --muted-foreground: #AEB49A;
+  --accent: #465621;
+  --accent-foreground: #F8FAED;
+  --destructive: #FF6860;
+  --border: #3C422E;
+  --input: #6A774E;
+  --ring: #D0F542;
+  --navigation: #1B1E14;
+  --warning: #F3D66B;
+  --warning-foreground: #11120D;
   --radius: 0.65rem;
 }
 
@@ -45,10 +49,45 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-navigation: var(--navigation);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --radius-md: var(--radius);
 }
 
 @layer base {
   * { @apply border-border; }
   body { @apply bg-background text-foreground; }
+}
+
+/* Task completion: dark lime fill and electric-lime tick, without changing form checkboxes. */
+@layer components {
+  .task-tick {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    border: 1.5px solid var(--primary);
+    border-radius: 0.25rem;
+    background-color: transparent;
+    color: var(--primary);
+  }
+  .task-tick:checked {
+    background-color: var(--accent);
+  }
+  .task-tick:checked::before {
+    content: "";
+    width: 0.75em;
+    height: 0.75em;
+    background-color: currentColor;
+    clip-path: polygon(14% 44%, 0 62%, 39% 100%, 100% 16%, 82% 2%, 37% 65%);
+  }
+  .task-tick:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .task-tick:disabled { opacity: 0.5; cursor: not-allowed; }
+  @media (forced-colors: active) {
+    .task-tick { appearance: auto; }
+    .task-tick:checked::before { display: none; }
+  }
 }

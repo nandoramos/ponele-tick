@@ -94,7 +94,7 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
         <TaskForm defaultSnooze={defaultSnooze} planLocked={!!recurringSummary} recurringRule={recurringRule} seriesStart={seriesStart} edit={task} onDirty={setDirty} onSaved={() => { setDirty(false); setEditing(false); }} onCancel={() => { setDirty(false); setEditing(false); }} defaults={defaults} initialPlanning={planning} categories={categories} initialCategory={task.categoryId ?? undefined} today={today} cancelHref={fallback} />
       </> : <>
         <div className="mb-4 flex items-start gap-3">
-          {task.hasCheckbox && <input type="checkbox" aria-label={task.completed ? "Desmarcar tarea" : "Completar tarea"} checked={task.completed} onChange={() => run("toggle")} disabled={pending || canComplete===false} className="mt-1 size-6 shrink-0 accent-primary" />}
+          {task.hasCheckbox && <input type="checkbox" aria-label={task.completed ? "Desmarcar tarea" : "Completar tarea"} checked={task.completed} onChange={() => run("toggle")} disabled={pending || canComplete===false} className="task-tick mt-1 size-6 shrink-0 cursor-pointer" />}
           <h1 className={"min-w-0 break-words text-2xl font-bold " + (task.completed ? "line-through text-muted-foreground" : "")}>{task.title}</h1>
         </div>
         <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
