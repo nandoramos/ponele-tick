@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Copy, Pencil, Trash2, ArrowRightLeft, Repeat2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Pencil, Trash2, ArrowRightLeft, Repeat2, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { scopeLabels, type SeriesScope } from "@/lib/recurrence/series";
 import type { RecurrenceRule } from "@/lib/recurrence/rules";
 import { TaskForm, type EditableTask } from "./task-form";
-import { duplicateTaskAction, setTaskCompletionAction, trashTaskAction } from "@/lib/tasks/actions";
+import { archiveTaskAction, duplicateTaskAction, setTaskCompletionAction, trashTaskAction } from "@/lib/tasks/actions";
 import { formatDay, planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
 type Props = { recurringRule?:RecurrenceRule; seriesStart?:string; recurringSummary?: string; canComplete?: boolean; task: EditableTask & { completed: boolean; categoryId: string | null }; planning: Planning; categories: { id: string; name: string; color: string }[]; defaults: TaskDefaults; today: string; fallback: string; formattedCompletion?: string };
@@ -17,6 +17,7 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [archiveScope,setArchiveScope]=useState<"single"|"all"|null>(null);
   const [trashScope,setTrashScope]=useState<SeriesScope|null>(null);
   const [error, setError] = useState("");
   const leaving = useRef(false);
@@ -49,9 +50,15 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
     return () => { window.removeEventListener("beforeunload", unload); window.removeEventListener("popstate", pop, true); };
   }, [dirty]);
 
+  function archive(wholeSeries?:boolean){
+    if(pending)return;
+    if(recurringRule&&wholeSeries===undefined){setArchiveScope("single");setTrashScope(null);return;}
+    setError("");startTransition(async()=>{try{const result=await archiveTaskAction(task.id,wholeSeries??false);if(result.error)setError(result.error);else back();}catch{setError("No pudimos archivar la tarea.");}});
+  }
+
   function run(kind: "toggle" | "duplicate" | "trash", scope?:SeriesScope) {
     if (pending) return;
-    if (kind === "trash" && recurringRule && !scope) {setTrashScope("single");return;}
+    if (kind === "trash" && recurringRule && !scope) {setTrashScope("single");setArchiveScope(null);return;}
     if (kind === "trash" && !recurringRule && !window.confirm("¿Enviar esta tarea a la papelera?")) return;
     setError("");
     startTransition(async () => {
@@ -106,8 +113,14 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
         <div className="mt-4 flex flex-wrap gap-2">
           {!recurringSummary && <Button variant="outline" disabled={pending} onClick={() => setEditing(true)}><ArrowRightLeft size={16} aria-hidden="true" /> Mover</Button>}
           <Button variant="outline" disabled={pending} onClick={() => run("duplicate")}><Copy size={16} aria-hidden="true" /> Duplicar</Button>
+          <Button variant="outline" disabled={pending} onClick={()=>archive()}><Archive size={16} aria-hidden="true"/> Archivar</Button>
           <Button variant="outline" disabled={pending} className="text-destructive" onClick={() => run("trash")}><Trash2 size={16} aria-hidden="true" /> Enviar a papelera</Button>
         </div>
+        {archiveScope&&<section className="mt-4 space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="font-semibold">¿Qué querés archivar?</h2>
+          {(["single","all"] as const).map(value=><label key={value} className="flex items-center gap-2 text-sm"><input type="radio" name="archive-scope" checked={archiveScope===value} onChange={()=>setArchiveScope(value)}/>{value==="single"?"Solo esta vez":"Toda la serie"}</label>)}
+          <div className="flex gap-2"><Button variant="outline" disabled={pending} onClick={()=>setArchiveScope(null)}>Cancelar</Button><Button disabled={pending} onClick={()=>archive(archiveScope==="all")}>Archivar</Button></div>
+        </section>}
         {trashScope && <section className="mt-4 space-y-3 rounded-xl border border-destructive/40 bg-card p-4" role="group" aria-label="Alcance de eliminación">
           <h2 className="font-semibold">¿Qué apariciones querés enviar a la papelera?</h2>
           {Object.entries(scopeLabels).map(([value,label])=><label key={value} className="flex items-center gap-2 text-sm"><input type="radio" name="trash-scope" checked={trashScope===value} onChange={()=>setTrashScope(value as SeriesScope)}/> {label}</label>)}

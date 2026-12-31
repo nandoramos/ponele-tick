@@ -40,11 +40,11 @@ export function ownerRepository(db: Database, owner: Owner) {
     const dates=datesBetween(from,to);
     if(!dates.length)return;
     await db.transaction(async tx=>{
-      const series=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,to))).orderBy(asc(recurrenceSeries.id)).for("update");
+      const series=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,to),isNull(recurrenceSeries.archivedAt))).orderBy(asc(recurrenceSeries.id)).for("update");
       const values:(Omit<typeof items.$inferInsert,"manualOrder">&{manualOrder:ReturnType<typeof newRank>})[]=[];
       for(const template of series)for(const date of dates){
         if(!occursOn(template,date)) continue;
-        values.push({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,...fieldsOf(effectiveVersion(template,date)),scheduledDate:date,flexibleList:null,manualOrder:newRank({date})});
+        values.push({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,...fieldsOf(effectiveVersion(template,date)),notificationNotBefore:template.notificationNotBefore,scheduledDate:date,flexibleList:null,manualOrder:newRank({date})});
       }
       for(let index=0;index<values.length;index+=250)await tx.insert(items).values(values.slice(index,index+250)).onConflictDoNothing({target:[items.seriesId,items.occurrenceDate]});
     });
@@ -235,6 +235,54 @@ export function ownerRepository(db: Database, owner: Owner) {
         .where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
       return row;
     },
+    async archiveItem(id:string,wholeSeries=false){
+      const today=await ownerToday(),now=new Date();
+      return db.transaction(async tx=>{
+        const [current]=await tx.select().from(items).where(and(active,eq(items.id,id)));
+        if(!current)return false;
+        if(wholeSeries&&current.seriesId){
+          const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId))).for("update");
+          if(!series||series.archivedAt)return false;
+          await tx.update(recurrenceSeries).set({archivedAt:now,archivedFrom:today,updatedAt:now}).where(eq(recurrenceSeries.id,series.id));
+          await tx.update(items).set({archivedAt:now,archiveBatchId:series.id,updatedAt:now}).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),isNull(items.archivedAt),isNull(items.deletedAt),eq(items.recurrenceSuppressed,false)));
+          return true;
+        }
+        await tx.update(items).set({archivedAt:now,updatedAt:now}).where(and(active,eq(items.id,id)));
+        return true;
+      });
+    },
+    async listArchived(){
+      const series=await db.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),isNotNull(recurrenceSeries.archivedAt))).orderBy(desc(recurrenceSeries.archivedAt));
+      const rows=await db.select().from(items).where(and(eq(items.ownerId,owner.id),isNotNull(items.archivedAt),isNull(items.deletedAt))).orderBy(desc(items.archivedAt),desc(items.scheduledDate));
+      return {series,rows};
+    },
+    async restoreArchivedItem(id:string){
+      return db.transaction(async tx=>{
+        const [row]=await tx.select().from(items).where(and(ownedItem(id),isNotNull(items.archivedAt),isNull(items.deletedAt)));
+        if(!row||row.archiveBatchId)return false;
+        if(row.seriesId){
+          const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,row.seriesId))).for("update");
+          if(series?.archivedAt||series?.cancellations.some(c=>c.fromDate<=row.occurrenceDate!))return false;
+        }
+        const now=new Date();
+        await tx.update(items).set({archivedAt:null,notificationNotBefore:now,updatedAt:now}).where(ownedItem(id));return true;
+      });
+    },
+    async restoreArchivedSeries(id:string){
+      const today=await ownerToday(),now=new Date();
+      return db.transaction(async tx=>{
+        const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,id),isNotNull(recurrenceSeries.archivedAt))).for("update");
+        if(!series)return false;
+        const pausedRanges=series.archivedFrom&&series.archivedFrom<today?[...series.pausedRanges,{from:series.archivedFrom,until:today}]:series.pausedRanges;
+        await tx.update(recurrenceSeries).set({archivedAt:null,archivedFrom:null,pausedRanges,notificationNotBefore:now,updatedAt:now}).where(eq(recurrenceSeries.id,id));
+        const rows=await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.archiveBatchId,id))).for("update");
+        for(const row of rows){
+          const missed=!row.completedAt&&pausedRanges.some(p=>p.from<=row.occurrenceDate!&&row.occurrenceDate!<p.until);
+          await tx.update(items).set({archiveBatchId:null,archivedAt:null,recurrenceSuppressed:missed,notificationNotBefore:now,updatedAt:now}).where(ownedItem(row.id));
+        }
+        return true;
+      });
+    },
     // Restore a single deletion or the entire recoverable series deletion batch.
     async restoreTrashedItem(id:string){
       return db.transaction(async tx=>{
@@ -251,7 +299,7 @@ export function ownerRepository(db: Database, owner: Owner) {
         const candidates=batch?await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),eq(items.seriesDeletionId,batch))).for("update"):[current];
         for(const row of candidates){
           const covering=cancellations.find(c=>c.fromDate<=row.occurrenceDate!);
-          await tx.update(items).set({deletedAt:covering?new Date(covering.deletedAt):null,seriesDeletionId:covering?.id??null,updatedAt:new Date()}).where(ownedItem(row.id));
+          await tx.update(items).set({deletedAt:covering?new Date(covering.deletedAt):null,seriesDeletionId:covering?.id??null,...(series.archivedAt?{archivedAt:row.archivedAt??series.archivedAt,archiveBatchId:row.archiveBatchId??series.id}:{}),updatedAt:new Date()}).where(ownedItem(row.id));
         }
         return true;
       });
