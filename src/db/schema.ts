@@ -2,7 +2,7 @@ import type { ReminderConfig } from "../lib/reminders/config";
 import type { SeriesVersion, SeriesCancellation } from "../lib/recurrence/series";
 import type { RecurrenceRule } from "../lib/recurrence/rules";
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const planningList = pgEnum("planning_list", ["week", "month", "someday"]);
 export const priority = pgEnum("priority", ["high", "medium", "low"]);
@@ -122,3 +122,35 @@ export const items = pgTable("items", {
 
 export type Item = typeof items.$inferSelect;
 export type ItemInsert = typeof items.$inferInsert;
+
+export const pushSubscriptions=pgTable("push_subscriptions",{
+ id:uuid("id").defaultRandom().primaryKey(),
+ ownerId:text("owner_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+ deviceId:uuid("device_id").notNull(),
+ endpoint:text("endpoint").notNull(),
+ p256dh:text("p256dh").notNull(),
+ auth:text("auth").notNull(),
+ revokedAt:timestamp("revoked_at",{withTimezone:true}),
+ createdAt:createdAt(),updatedAt:updatedAt(),
+},t=>[
+ unique("push_owner_id_unique").on(t.ownerId,t.id),
+ uniqueIndex("push_active_device_unique").on(t.deviceId).where(sql`${t.revokedAt} IS NULL`),
+ uniqueIndex("push_active_endpoint_unique").on(t.endpoint).where(sql`${t.revokedAt} IS NULL`),
+ index("push_owner_idx").on(t.ownerId),
+]);
+export const reminderDeliveries=pgTable("reminder_deliveries",{
+ id:uuid("id").defaultRandom().primaryKey(),
+ ownerId:text("owner_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+ subscriptionId:uuid("subscription_id").notNull(),
+ deviceId:uuid("device_id").notNull(),
+ itemId:uuid("item_id").notNull(),
+ reminderId:uuid("reminder_id").notNull(),
+ dueAt:timestamp("due_at",{withTimezone:true}).notNull(),
+ status:text("status").$type<"claimed"|"sent"|"failed">().notNull().default("claimed"),
+ createdAt:createdAt(),updatedAt:updatedAt(),
+},t=>[
+ foreignKey({name:"delivery_owner_subscription_fk",columns:[t.ownerId,t.subscriptionId],foreignColumns:[pushSubscriptions.ownerId,pushSubscriptions.id]}).onDelete("cascade"),
+ foreignKey({name:"delivery_owner_item_fk",columns:[t.ownerId,t.itemId],foreignColumns:[items.ownerId,items.id]}).onDelete("cascade"),
+ unique("delivery_once_unique").on(t.ownerId,t.deviceId,t.itemId,t.reminderId,t.dueAt),
+ index("delivery_owner_idx").on(t.ownerId),
+]);
