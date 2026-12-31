@@ -29,3 +29,21 @@ export const dayLabel=(date:string)=>display(date,{weekday:"long",day:"numeric",
 export function weekLabel(from:string,to:string){
  return from.slice(0,7)===to.slice(0,7)?display(from,{day:"numeric"})+" – "+display(to,{day:"numeric",month:"long",year:"numeric"}):display(from,{day:"numeric",month:"short",...(from.slice(0,4)!==to.slice(0,4)?{year:"numeric"}:{})})+" – "+display(to,{day:"numeric",month:"short",year:"numeric"});
 }
+
+export function shiftMonth(date:string,months:number):string {
+  if(!isDate(date)||!Number.isInteger(months))throw new Error("Mes inválido.");
+  const value=new Date(date+"T00:00:00Z"),day=value.getUTCDate();
+  value.setUTCDate(1);value.setUTCMonth(value.getUTCMonth()+months);
+  const end=new Date(value);end.setUTCMonth(end.getUTCMonth()+1,0);
+  value.setUTCDate(Math.min(day,end.getUTCDate()));
+  const result=value.toISOString().slice(0,10);
+  if(!isDate(result))throw new Error("Mes fuera de rango.");
+  return result;
+}
+export function monthGrid(date:string,weekStart:"monday"|"sunday"="monday"){
+  const first=date.slice(0,7)+"-01";
+  const last=shiftDate(shiftMonth(first,1),-1);
+  const from=weekDates(first,weekStart)[0],to=weekDates(last,weekStart)[6];
+  return datesBetween(from,to);
+}
+export const monthLabel=(date:string)=>display(date,{month:"long",year:"numeric"});

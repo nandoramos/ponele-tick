@@ -101,3 +101,7 @@ Las apariciones retienen fecha original e identidad. Una excepción individual p
 ## Semana (#13)
 
 Siete días en una lista vertical tanto en web como en celular, con Hoy destacado, navegación de siete en siete y respeto del inicio de semana configurado. El celular permite alternar Día/Semana y recuerda el modo en el almacenamiento del dispositivo. Una sola captura al final, con fecha seleccionable en modo semana. Las ocurrencias futuras se muestran como planificación, con tick deshabilitado. Las consultas de rangos materializan en lotes de hasta 42 días.
+
+## Calendario (#14)
+
+Grilla mensual con días vecinos, inicio de semana configurable, navegación por mes, Hoy y panel inferior editable con la fila común. En móvil se muestran puntos por categorías presentes; escritorio hasta tres títulos y contador del resto. Seleccionar un día vecino navega a su mes. La captura del día funciona aunque no tenga tareas. Las apariciones recurrentes pasadas y actuales se pueden completar; las futuras se ven sin habilitar el tick.
