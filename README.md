@@ -113,3 +113,7 @@ Busca texto literal sin distinguir mayúsculas en nombre y notas, con filtros co
 ## Archivo (#16)
 
 Separado de papelera. Archivar una recurrencia permite elegir una aparición o toda la serie; el historial se mantiene consultable en Archivo. Restaurar conserva identidad, configuración y ticks; las fechas pendientes atravesadas durante una pausa completa se omiten (sin generar atrasos). Los elementos restaurados y la serie tienen una barrera temporal `notificationNotBefore` para que el futuro motor de avisos ignore recordatorios anteriores a la restauración. La entrega push todavía no está implementada.
+
+## Papelera (#17)
+
+No tiene vaciado automático. Restaura elementos individuales o lotes de una serie conservando los datos originales y la categoría si aún existe. El borrado definitivo exige confirmación desde la interfaz, se limita a elementos borrados del propietario y elimina físicamente los datos de esas apariciones. Para que una aparición recurrente purgada no vuelva a aparecer, conserva únicamente la fecha excluida o el rango cancelado permanente en la serie; si se purga una serie completa sin otros elementos asociados, también se elimina su plantilla.

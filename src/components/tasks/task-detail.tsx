@@ -74,7 +74,7 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
             router.replace("/tareas/" + result.createdId);
           }
         } else {
-          const result = await trashTaskAction(task.id, fallback, scope??"single");
+          const result = await trashTaskAction(task.id, scope??"single");
           if (result.error) setError(result.error);
           else back();
         }

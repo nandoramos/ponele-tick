@@ -1,0 +1,1 @@
+ALTER TABLE "recurrence_series" ADD COLUMN "excluded_dates" jsonb DEFAULT '[]'::jsonb NOT NULL;

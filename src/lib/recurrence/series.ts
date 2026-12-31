@@ -5,8 +5,8 @@ export const scopeLabels: Record<SeriesScope,string> = {single:"Solo esta vez",f
 export function isSeriesScope(value:unknown):value is SeriesScope {return value==="single"||value==="future"||value==="all";}
 export type TemplateFields = {title:string;notes:string|null;hasCheckbox:boolean;isEvent:boolean;categoryId:string|null;priority:"high"|"medium"|"low";scheduledTime:string|null};
 export type SeriesVersion = TemplateFields & {effectiveDate:string;anchorDate:string;rule:RecurrenceRule};
-export type SeriesCancellation = {id:string;fromDate:string;deletedAt:string};
-export type SeriesTemplate = TemplateFields & {startDate:string;rule:RecurrenceRule;versions:SeriesVersion[];cancellations:SeriesCancellation[];archivedAt?:Date|null;pausedRanges?:{from:string;until:string}[]};
+export type SeriesCancellation = {id:string;fromDate:string;deletedAt:string;permanent?:boolean};
+export type SeriesTemplate = TemplateFields & {startDate:string;rule:RecurrenceRule;versions:SeriesVersion[];cancellations:SeriesCancellation[];archivedAt?:Date|null;pausedRanges?:{from:string;until:string}[];excludedDates?:string[]};
 
 export function fieldsOf(value:TemplateFields):TemplateFields {
   const {title,notes,hasCheckbox,isEvent,categoryId,priority,scheduledTime}=value;
@@ -17,7 +17,7 @@ export function effectiveVersion(series:SeriesTemplate,date:string):SeriesVersio
     {...fieldsOf(series),effectiveDate:series.startDate,anchorDate:series.startDate,rule:series.rule};
 }
 export function occursOn(series:SeriesTemplate,date:string) {
-  if(series.archivedAt||series.pausedRanges?.some(p=>p.from<=date&&date<p.until)||date<series.startDate||series.cancellations.some(c=>c.fromDate<=date))return false;
+  if(series.excludedDates?.includes(date)||series.archivedAt||series.pausedRanges?.some(p=>p.from<=date&&date<p.until)||date<series.startDate||series.cancellations.some(c=>c.fromDate<=date))return false;
   const v=effectiveVersion(series,date);
   return recurrenceDates(v.rule,v.anchorDate,date,date).length>0;
 }
