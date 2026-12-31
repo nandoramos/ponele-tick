@@ -14,7 +14,7 @@ async function withServer(configured, verify) {
   const base = `http://127.0.0.1:${port}`;
   const secret = randomBytes(32).toString("base64url");
   const env = { ...process.env };
-  for (const key of ["DATABASE_URL", "DATABASE_URL_UNPOOLED", "AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "AUTH_TRUST_HOST"]) delete env[key];
+  for (const key of ["DATABASE_URL", "DATABASE_URL_UNPOOLED", "AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "AUTH_TRUST_HOST","VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","PUSH_DISPATCH_SECRET"]) delete env[key];
   Object.assign(env, {
     AUTH_URL: base,
     AUTH_TRUST_HOST: "true",
@@ -46,6 +46,8 @@ test("sin credenciales, muestra el acceso deshabilitado y protege los datos", as
     assert.match(html, /Estamos preparando el acceso con Google/);
     assert.equal((await fetch(base + "/api/auth/providers")).status, 503);
     assert.equal((await fetch(base + "/api/me")).status, 401);
+    assert.equal((await fetch(base+"/api/reminders/dispatch",{method:"POST"})).status,503);
+    assert.equal((await fetch(base+"/api/reminders/notification?id=11111111-1111-1111-1111-111111111111")).status,404);
     assert.equal((await fetch(base + "/hoy", { redirect: "manual" })).status, 307);
   });
 });
