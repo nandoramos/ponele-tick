@@ -109,3 +109,7 @@ Grilla mensual con días vecinos, inicio de semana configurable, navegación por
 ## Búsqueda (#15)
 
 Busca texto literal sin distinguir mayúsculas en nombre y notas, con filtros combinables de categoría (incluye Sin categoría), estado, prioridad, planificación y rango de fechas. Las tareas sin fecha no coinciden con un rango de fechas. Se consultan apariciones existentes, incluido hoy; las recurrentes futuras quedan reservadas a vistas de planificación. Las apariciones pasadas aún no generadas se consultan navegando el calendario. Las filas mantienen los ticks, menús y datos de contexto, y al volver del detalle se conserva la URL de búsqueda.
+
+## Archivo (#16)
+
+Separado de papelera. Archivar una recurrencia permite elegir una aparición o toda la serie; el historial se mantiene consultable en Archivo. Restaurar conserva identidad, configuración y ticks; las fechas pendientes atravesadas durante una pausa completa se omiten (sin generar atrasos). Los elementos restaurados y la serie tienen una barrera temporal `notificationNotBefore` para que el futuro motor de avisos ignore recordatorios anteriores a la restauración. La entrega push todavía no está implementada.

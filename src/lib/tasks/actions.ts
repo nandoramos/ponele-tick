@@ -56,7 +56,7 @@ export async function setTaskCompletionAction(id: string, completed: boolean): P
 }
 
 function refreshTaskViews(id?: string) {
-  for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/papelera"]) revalidatePath(path);
+  for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias", "/busqueda", "/papelera", "/archivo"]) revalidatePath(path);
   revalidatePath("/categorias/[id]", "page");
   if (id) revalidatePath("/tareas/" + id);
 }
@@ -139,4 +139,23 @@ export async function moveTaskAction(id: string, key: string, targetId?: string,
   } catch { return {error:"No pudimos mover la tarea."}; }
   refreshTaskViews(id);
   return {};
+}
+
+
+export async function archiveTaskAction(id:string,wholeSeries:boolean):Promise<TaskActionState>{
+ await requireAuthenticatedUser();
+ if(!isCategoryId(id)||typeof wholeSeries!=="boolean"||!process.env.DATABASE_URL)return {error:"Tarea no disponible."};
+ try{const repo=await getMyRepository();if(!await repo.archiveItem(id,wholeSeries))return {error:"Tarea no disponible."};}
+ catch{return {error:"No pudimos archivar la tarea."};}
+ refreshTaskViews();
+ return {};
+}
+
+export async function restoreArchiveAction(id:string,series:boolean):Promise<TaskActionState>{
+ await requireAuthenticatedUser();
+ if(!isCategoryId(id)||typeof series!=="boolean"||!process.env.DATABASE_URL)return {error:"Elemento no disponible."};
+ try{const repo=await getMyRepository();if(!await (series?repo.restoreArchivedSeries(id):repo.restoreArchivedItem(id)))return {error:"No pudimos restaurar el elemento. Si pertenece a una serie archivada, restaurá primero la serie."};}
+ catch{return {error:"No pudimos restaurar el elemento."};}
+ refreshTaskViews();
+ return {};
 }

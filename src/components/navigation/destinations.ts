@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, CalendarClock, CircleEllipsis, FolderOpen, Layers, Search, Settings, Trash2, Sun, Plus } from "lucide-react";
+import { CalendarDays, CalendarRange, CalendarClock, CircleEllipsis, FolderOpen, Layers, Search, Settings, Archive, Trash2, Sun, Plus } from "lucide-react";
 
 export const primaryDestinations = [
   { href: "/hoy", label: "Hoy", icon: Sun },
@@ -15,6 +15,7 @@ export const secondaryDestinations = [
   ...planningDestinations,
   { href: "/categorias", label: "Categorías", icon: FolderOpen },
   { href: "/busqueda", label: "Búsqueda", icon: Search },
+  { href: "/archivo", label: "Archivo", icon: Archive },
   { href: "/papelera", label: "Papelera", icon: Trash2 },
   { href: "/configuracion", label: "Configuración", icon: Settings },
 ] as const;
