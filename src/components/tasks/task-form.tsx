@@ -5,15 +5,16 @@ import { useActionState, useEffect, useState } from "react";
 import { ChevronDown, Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createTaskAction, updateTaskAction, type TaskActionState } from "@/lib/tasks/actions";
-import { planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
+import { RecurrenceFields } from "./recurrence-fields";
+import { isDate, planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
 export const fieldClass = "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary sm:text-sm";
 
 type Category = { id: string; name: string; color: string };
 export type EditableTask = { id: string; title: string; notes: string | null; priority: TaskDefaults["defaultPriority"]; scheduledTime: string | null; hasCheckbox: boolean; isEvent: boolean; completedLocal?: string };
-type Props = { edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
+type Props = { planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
 
-export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty }: Props) {
+export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked }: Props) {
   const [state, action, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
     const result = edit ? await updateTaskAction(edit.id, previous, form) : await createTaskAction(false, previous, form);
     if (edit && result.createdId) { onDirty?.(false); onSaved?.(); }
@@ -40,10 +41,11 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="task-planning" className="text-sm font-medium">Planificación</label>
-          <select id="task-planning" name="planning" value={planning} onChange={event => setPlanning(event.target.value as typeof planning)} className={fieldClass}>
+          <select id="task-planning" name="planning" disabled={planLocked} value={planning} onChange={event => setPlanning(event.target.value as typeof planning)} className={fieldClass}>
             {Object.entries(planningLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             <option value="date">Fecha concreta</option>
           </select>
+          {planLocked && <input type="hidden" name="planning" value={planning}/> }
         </div>
         <div className="space-y-2">
           <label htmlFor="task-category" className="text-sm font-medium">Categoría</label>
@@ -54,7 +56,7 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
         </div>
         {planning === "date" && <div className="space-y-2 sm:col-span-2">
           <label htmlFor="task-date" className="text-sm font-medium">Fecha</label>
-          <input id="task-date" name="date" type="date" required value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />
+          <input id="task-date" name="date" type="date" required readOnly={planLocked} value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />
         </div>}
       </div>
       <details open={edit ? true : undefined} className="group rounded-lg border border-border">
@@ -87,6 +89,8 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
             <label htmlFor="task-completed" className="text-sm font-medium">Fecha y hora de finalización</label>
             <input id="task-completed" type="datetime-local" name="completedAt" required value={completion} onChange={event => setCompletion(event.target.value)} className={fieldClass} />
           </div>}
+          {!edit && planning==="date" && isDate(date) && <RecurrenceFields key={date} date={date} fieldClass={fieldClass}/>}
+          {planLocked && <p className="text-xs text-muted-foreground">Los cambios se aplican solo a esta aparición.</p>}
           <div className="space-y-2">
             <label htmlFor="task-notes" className="text-sm font-medium">Notas</label>
             <textarea id="task-notes" name="notes" value={notes} onChange={event => setNotes(event.target.value)} rows={3} maxLength={10000} placeholder="Detalles opcionales" className={fieldClass + " resize-y"} />

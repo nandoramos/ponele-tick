@@ -1,5 +1,6 @@
 "use server";
 
+import { parseRecurrence } from "@/lib/recurrence/rules";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
@@ -22,7 +23,9 @@ export async function createTaskAction(quick: boolean, _previous: TaskActionStat
       const categories = await repo.listCategories();
       if (!categories.some(category => category.id === parsed.task.categoryId)) return { error: "Esa categoría no está disponible." };
     }
-    const item = await repo.createItem(parsed.task);
+    const recurrence = parseRecurrence(form, parsed.task.scheduledDate ?? "");
+    if (!recurrence.ok) return { error: recurrence.error };
+    const item = recurrence.rule ? await repo.createRecurringItem(parsed.task, recurrence.rule) : await repo.createItem(parsed.task);
     createdId = item.id;
     destination = planningPath(parsed.planning, localDate(settings?.timezone ?? undefined));
   } catch {

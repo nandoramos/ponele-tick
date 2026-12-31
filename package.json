@@ -11,7 +11,7 @@
     "test": "npm run build && node --test tests/smoke.test.mjs && npm run test:db",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test:db": "node --import tsx --test tests/db.test.ts"
+    "test:db": "node --import tsx --test tests/db.test.ts tests/recurrence.test.ts tests/recurrence-db.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.6",
@@ -26,6 +26,7 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "rrule": "2.8.1",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3"
   },

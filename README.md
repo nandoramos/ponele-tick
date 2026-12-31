@@ -64,7 +64,7 @@ npm run test:db       # PostgreSQL embebido, vacío, migraciones e aislamiento
 
 Aplicar primero las migraciones a Preview; nunca migrar Production automáticamente durante el build. La primera migración define usuarios, preferencias, categorías y elementos. La identidad proviene exclusivamente de la sesión Google. La capa de acceso de servidor limita cada lectura y modificación al propietario, y la clave foránea compuesta impide asignar categorías de otros usuarios. Las preferencias nacen con los valores del MVP. La fecha de planificación es una fecha local, separada de la marca de finalización con zona horaria. Las listas flexibles no dependen de una semana o mes concreto.
 
-Cada fila de elementos representa una aparición independiente, con su propio estado y fecha de finalización. El motor y la relación con las series recurrentes se incorporarán en #11; los formularios y operaciones de UI se incorporarán en tickets posteriores.
+Cada fila de elementos representa una aparición independiente, con su propio estado y fecha de finalización. El motor y la relación con las series recurrentes se incorporaron en #11. La edición de toda la serie es parte de #12.
 
 ## Navegación
 
@@ -89,3 +89,7 @@ Modo persistido por lista o fecha, prioridad alta/media/baja sin borrar posicion
 ## Categorías
 
 Administración con nombre, color, diez íconos y vista previa, arrastre y botones de orden, y eliminación con confirmación que conserva las tareas sin categoría (incluida la papelera). La vista de cada categoría agrupa por planificación y permite filtros por fecha, estado y prioridad; un filtro de fecha excluye listas flexibles sin fecha. El formulario contextual preselecciona la categoría.
+
+## Recurrencias: criterio de fechas (ticket #11)
+
+Una regla se ancla en una fecha local. Semana de lunes a domingo; horarios de pared locales, sin convertirlos a UTC ni desplazarlos por horario de verano. Un día del mes inexistente (31 en febrero), ordinal inexistente o 29 de febrero en un año no bisiesto se omite, sin moverlo al último día. La fecha final es inclusiva y el límite por cantidad cuenta únicamente apariciones programadas, no ticks. El inicio es el límite inferior: si no coincide con el patrón, la primera aparición es la primera fecha que sí coincide.

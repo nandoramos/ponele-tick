@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
 import { isCategoryId, localDate, localDateTime, validTimezone, planningPath, defaultTaskSettings, type Planning } from "@/lib/tasks/input";
+import { recurrenceSummary } from "@/lib/recurrence/rules";
 import { TaskDetail } from "@/components/tasks/task-detail";
 
 export const metadata = { title: "Tarea | Ponele Tick" };
@@ -19,7 +20,8 @@ export default async function DetailPage({ params }: { params: Promise<{ id: str
   const timezone = validTimezone(settings?.timezone);
   const today = localDate(timezone);
   const { title, notes, priority, scheduledTime, categoryId, hasCheckbox, isEvent, completedAt } = task;
-  return <TaskDetail key={id} task={{id, title, notes, priority, scheduledTime, categoryId, hasCheckbox, isEvent, completed: !!completedAt && hasCheckbox, completedLocal: completedAt ? localDateTime(completedAt, timezone) : undefined}}
+  const series=task.seriesId ? await repo.getSeries(task.seriesId) : undefined;
+  return <TaskDetail key={id} recurringSummary={series?recurrenceSummary(series.rule):undefined} canComplete={!task.seriesId || !!task.scheduledDate && task.scheduledDate<=today} task={{id, title, notes, priority, scheduledTime, categoryId, hasCheckbox, isEvent, completed: !!completedAt && hasCheckbox, completedLocal: completedAt ? localDateTime(completedAt, timezone) : undefined}}
     planning={planning} categories={categories.map(({id,name,color}) => ({id,name,color}))} defaults={settings ? {defaultList: settings.defaultList, defaultPriority: settings.defaultPriority} : defaultTaskSettings} today={today}
     fallback={planningPath(planning, today)} formattedCompletion={completedAt ? new Intl.DateTimeFormat("es-UY", {dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(completedAt) : undefined} />;
 }

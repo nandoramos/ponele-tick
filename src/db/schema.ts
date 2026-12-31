@@ -1,3 +1,4 @@
+import type { RecurrenceRule } from "../lib/recurrence/rules";
 import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
@@ -47,11 +48,32 @@ export const categories = pgTable("categories", {
   check("categories_nonblank_name", sql`length(btrim(${t.name})) > 0`),
 ]);
 
-// Each row is a concrete item/appearance. The recurrence engine (ticket #11)
-// will add a series relation and original occurrence date. Completion remains per row.
+export const recurrenceSeries = pgTable("recurrence_series", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => users.id, {onDelete:"cascade"}),
+  title: text("title").notNull(),
+  notes: text("notes"),
+  hasCheckbox:boolean("has_checkbox").notNull().default(true),
+  isEvent:boolean("is_event").notNull().default(false),
+  categoryId:uuid("category_id"),
+  priority:priority("priority").notNull().default("medium"),
+  startDate:date("start_date",{mode:"string"}).notNull(),
+  scheduledTime:time("scheduled_time"),
+  rule:jsonb("rule").$type<RecurrenceRule>().notNull(),
+  createdAt:createdAt(), updatedAt:updatedAt(),
+}, t=>[
+  unique("series_owner_id_unique").on(t.ownerId,t.id),
+  foreignKey({name:"series_owner_category_fk",columns:[t.ownerId,t.categoryId],foreignColumns:[categories.ownerId,categories.id]}),
+  index("series_owner_start_idx").on(t.ownerId,t.startDate),
+]);
+
+// Each row is a concrete item/appearance. Recurrences retain the original
+// occurrence date and series relation; completion remains per row.
 export const items = pgTable("items", {
   id: uuid("id").defaultRandom().primaryKey(),
   ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  seriesId: uuid("series_id"),
+  occurrenceDate: date("occurrence_date", {mode:"string"}),
   title: text("title").notNull(),
   notes: text("notes"),
   hasCheckbox: boolean("has_checkbox").notNull().default(true),
@@ -69,6 +91,9 @@ export const items = pgTable("items", {
   updatedAt: updatedAt(),
 }, (t) => [
   unique("items_owner_id_unique").on(t.ownerId, t.id),
+  unique("items_series_date_unique").on(t.seriesId,t.occurrenceDate),
+  foreignKey({name:"items_owner_series_fk",columns:[t.ownerId,t.seriesId],foreignColumns:[recurrenceSeries.ownerId,recurrenceSeries.id]}),
+  check("items_series_occurrence_pair",sql`(${t.seriesId} IS NULL) = (${t.occurrenceDate} IS NULL)`),
   // A category from a different owner is rejected even if its UUID is known.
   // Category removal must first clear categoryId on that owner's items.
   foreignKey({ name: "items_owner_category_fk", columns: [t.ownerId, t.categoryId], foreignColumns: [categories.ownerId, categories.id] }),
