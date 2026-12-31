@@ -43,6 +43,13 @@
       "when": 1798683392662,
       "tag": "0005_nervous_lockheed",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798683524510,
+      "tag": "0006_pretty_invaders",
+      "breakpoints": true
     }
   ]
 }

@@ -106,7 +106,7 @@ export async function duplicateTaskAction(id: string): Promise<TaskActionState> 
   } catch { return { error: "No pudimos duplicar la tarea." }; }
 }
 
-export async function trashTaskAction(id: string, fallback: string, scope:SeriesScope="single"): Promise<TaskActionState> {
+export async function trashTaskAction(id: string, scope:SeriesScope="single"): Promise<TaskActionState> {
   await requireAuthenticatedUser();
   if (!isCategoryId(id) || !process.env.DATABASE_URL) return { error: "Tarea no disponible." };
   try {
@@ -115,8 +115,7 @@ export async function trashTaskAction(id: string, fallback: string, scope:Series
     if (!(await repo.trashItem(id,scope))) return { error: "Tarea no disponible." };
     refreshTaskViews();
   } catch { return { error: "No pudimos enviar la tarea a la papelera." }; }
-  const safe = /^\/(hoy|este-mes|algun-dia|calendario)(\?fecha=\d{4}-\d{2}-\d{2})?$/.test(fallback) ? fallback : "/hoy";
-  redirect(safe);
+  return {};
 }
 
 export async function setListSortAction(key: string, mode: "manual" | "priority"): Promise<{error?: string}> {
@@ -158,4 +157,20 @@ export async function restoreArchiveAction(id:string,series:boolean):Promise<Tas
  catch{return {error:"No pudimos restaurar el elemento."};}
  refreshTaskViews();
  return {};
+}
+
+
+export async function restoreTrashAction(id:string):Promise<TaskActionState>{
+ await requireAuthenticatedUser();
+ if(!isCategoryId(id)||!process.env.DATABASE_URL)return {error:"Elemento no disponible."};
+ try{const repo=await getMyRepository();if(!await repo.restoreTrashedItem(id))return {error:"No pudimos recuperar el elemento. Puede pertenecer a una serie eliminada definitivamente."};}
+ catch{return {error:"No pudimos recuperar el elemento."};}
+ refreshTaskViews();return {};
+}
+export async function purgeTrashAction(id:string|null,confirmed:boolean):Promise<TaskActionState>{
+ await requireAuthenticatedUser();
+ if(confirmed!==true||(id!==null&&!isCategoryId(id))||!process.env.DATABASE_URL)return {error:"Confirmación inválida."};
+ try{const repo=await getMyRepository();if(!await repo.purgeTrash(id??undefined))return {error:"Elemento no disponible."};}
+ catch{return {error:"No pudimos eliminar definitivamente."};}
+ refreshTaskViews();return {};
 }

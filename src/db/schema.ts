@@ -65,6 +65,7 @@ export const recurrenceSeries = pgTable("recurrence_series", {
   cancellations:jsonb("cancellations").$type<SeriesCancellation[]>().notNull().default([]),
   archivedAt:timestamp("archived_at",{withTimezone:true}),
   archivedFrom:date("archived_from",{mode:"string"}),
+  excludedDates:jsonb("excluded_dates").$type<string[]>().notNull().default([]),
   pausedRanges:jsonb("paused_ranges").$type<{from:string;until:string}[]>().notNull().default([]),
   notificationNotBefore:timestamp("notification_not_before",{withTimezone:true}),
   createdAt:createdAt(), updatedAt:updatedAt(),

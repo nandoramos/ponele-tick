@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, recurrenceSeries, users } from "./schema";
@@ -283,23 +283,63 @@ export function ownerRepository(db: Database, owner: Owner) {
         return true;
       });
     },
+    async listTrashed(){
+      return db.select().from(items).where(and(eq(items.ownerId,owner.id),isNotNull(items.deletedAt))).orderBy(desc(items.deletedAt),asc(items.scheduledDate),asc(items.id));
+    },
+    // Only user-confirmed commands from the trash UI call this method.
+    async purgeTrash(id?:string){
+      return db.transaction(async tx=>{
+        await tx.select({id:users.id}).from(users).where(eq(users.id,owner.id)).for("update");
+        const deleted=and(eq(items.ownerId,owner.id),isNotNull(items.deletedAt));
+        let rows:typeof items.$inferSelect[];
+        if(id){
+          const [selected]=await tx.select().from(items).where(and(deleted,eq(items.id,id)));
+          if(!selected)return false;
+          rows=selected.seriesDeletionId?await tx.select().from(items).where(and(deleted,eq(items.seriesDeletionId,selected.seriesDeletionId))):[selected];
+        }else rows=await tx.select().from(items).where(deleted);
+        const seriesIds=[...new Set(rows.flatMap(row=>row.seriesId?[row.seriesId]:[]))].sort();
+        for(const seriesId of seriesIds){
+          const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,seriesId))).for("update");
+          if(!series)continue;
+          const candidates=rows.filter(row=>row.seriesId===seriesId);
+          const related=await tx.select().from(items).where(and(deleted,inArray(items.id,candidates.map(row=>row.id)))).for("update");
+          if(!related.length)continue;
+          const batches=new Set(related.flatMap(row=>row.seriesDeletionId?[row.seriesDeletionId]:[]));
+          const excludedDates=[...new Set([...series.excludedDates,...related.flatMap(row=>!row.seriesDeletionId&&row.occurrenceDate?[row.occurrenceDate]:[])])];
+          const cancellations=series.cancellations.map(c=>batches.has(c.id)?{...c,permanent:true}:c);
+          await tx.update(recurrenceSeries).set({excludedDates,cancellations,updatedAt:new Date()}).where(eq(recurrenceSeries.id,seriesId));
+        }
+        // Lock/check the trashed predicate again: never delete active or foreign rows.
+        const ids=rows.map(row=>row.id);
+        if(ids.length)await tx.delete(items).where(and(deleted,inArray(items.id,ids)));
+        for(const seriesId of seriesIds){
+          const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,seriesId)));
+          if(!series?.cancellations.some(c=>c.permanent&&c.fromDate===series.startDate))continue;
+          const [remaining]=await tx.select({id:items.id}).from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,seriesId))).limit(1);
+          if(!remaining)await tx.delete(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,seriesId)));
+        }
+        return true;
+      });
+    },
     // Restore a single deletion or the entire recoverable series deletion batch.
     async restoreTrashedItem(id:string){
       return db.transaction(async tx=>{
         const [current]=await tx.select().from(items).where(ownedItem(id));
         if(!current?.deletedAt)return false;
         if(!current.seriesId){
-          await tx.update(items).set({deletedAt:null,updatedAt:new Date()}).where(ownedItem(id));return true;
+          await tx.update(items).set({deletedAt:null,notificationNotBefore:new Date(),updatedAt:new Date()}).where(ownedItem(id));return true;
         }
         const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId))).for("update");
         if(!series)return false;
         const batch=current.seriesDeletionId;
+        if(series.excludedDates.includes(current.occurrenceDate!)||series.cancellations.some(c=>c.permanent&&(c.id===batch||c.fromDate<=current.occurrenceDate!)))return false;
+        const [stillDeleted]=await tx.select({id:items.id}).from(items).where(and(ownedItem(id),isNotNull(items.deletedAt))).for("update");if(!stillDeleted)return false;
         const cancellations=series.cancellations.filter(c=>c.id!==batch);
-        if(batch)await tx.update(recurrenceSeries).set({cancellations,updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
+        if(batch)await tx.update(recurrenceSeries).set({cancellations,notificationNotBefore:new Date(),updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
         const candidates=batch?await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),eq(items.seriesDeletionId,batch))).for("update"):[current];
         for(const row of candidates){
           const covering=cancellations.find(c=>c.fromDate<=row.occurrenceDate!);
-          await tx.update(items).set({deletedAt:covering?new Date(covering.deletedAt):null,seriesDeletionId:covering?.id??null,...(series.archivedAt?{archivedAt:row.archivedAt??series.archivedAt,archiveBatchId:row.archiveBatchId??series.id}:{}),updatedAt:new Date()}).where(ownedItem(row.id));
+          await tx.update(items).set({deletedAt:covering?new Date(covering.deletedAt):null,seriesDeletionId:covering?.id??null,notificationNotBefore:new Date(),...(series.archivedAt?{archivedAt:row.archivedAt??series.archivedAt,archiveBatchId:row.archiveBatchId??series.id}:{}),updatedAt:new Date()}).where(ownedItem(row.id));
         }
         return true;
       });
