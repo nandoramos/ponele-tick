@@ -121,3 +121,7 @@ No tiene vaciado automático. Restaura elementos individuales o lotes de una ser
 ## Configuración (#18)
 
 Preferencias persistidas por cuenta: planificación y prioridad iniciales, orden predeterminado, primer día de semana, posposición (opciones predefinidas o minutos personalizados), avisos push y sonido. El contexto explícito de una lista o día tiene prioridad frente al valor inicial. Apariencia oscura fija y cierre de sesión Google. Los controles de avisos guardan preferencias; todavía no activan permisos ni envíos push.
+
+## PWA (#19)
+
+Manifiesto instalable y modo independiente, iconos PNG (incluido maskable), registro de service worker sin guardar datos privados ni encolar mutaciones, aviso de desconexión y página de error de red. Desde Chrome Android: menú ⋮ > Instalar aplicación / Agregar a pantalla principal, o botón de instalación en Configuración cuando el navegador lo ofrece. La web y la aplicación instalada utilizan el mismo origen, cuenta y base. Pruebas HTTP locales del manifiesto, dimensiones y worker; faltan instalación, login y sincronización cruzada en un Android físico. No se afirma que estén comprobados.

@@ -10,9 +10,11 @@ export function QuickAdd({ planning, categoryId }: { planning: Planning; categor
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [state, submit, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
+    try {
     const result = await createTaskAction(true, previous, form);
     if (result.createdId) setName("");
     return result;
+    }catch{return {error:"No pudimos confirmar el guardado. Revisá la conexión y consultá la lista antes de reintentar."};}
   }, {});
   if (!open) return (
     <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring">

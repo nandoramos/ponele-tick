@@ -3,12 +3,11 @@
 import { isSeriesScope, type SeriesScope } from "@/lib/recurrence/series";
 import { parseRecurrence } from "@/lib/recurrence/rules";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
 import { defaultTaskSettings, isCategoryId, localDate, parseTaskInput, planningPath, localDateTime, parseLocalDateTime, validTimezone, planningFromKey } from "./input";
 
-export type TaskActionState = { error?: string; createdId?: string };
+export type TaskActionState = { error?: string; createdId?: string; destination?:string };
 
 export async function createTaskAction(quick: boolean, _previous: TaskActionState, form: FormData): Promise<TaskActionState> {
   await requireAuthenticatedUser();
@@ -34,8 +33,7 @@ export async function createTaskAction(quick: boolean, _previous: TaskActionStat
   }
   for (const path of ["/hoy", "/este-mes", "/algun-dia", "/calendario", "/semana", "/categorias"]) revalidatePath(path);
   revalidatePath("/categorias/[id]", "page");
-  if (!quick) redirect(destination);
-  return { createdId };
+  return quick ? { createdId } : { createdId, destination };
 }
 
 

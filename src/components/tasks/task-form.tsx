@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { ChevronDown, Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,14 @@ export type EditableTask = { id: string; title: string; notes: string | null; pr
 type Props = { recurringRule?:RecurrenceRule; seriesStart?:string; planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
 
 export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked, recurringRule, seriesStart }: Props) {
+  const router=useRouter();
   const [state, action, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
+    try {
     const result = edit ? await updateTaskAction(edit.id, previous, form) : await createTaskAction(false, previous, form);
     if (edit && result.createdId) { onDirty?.(false); onSaved?.(); }
+    else if(!edit && result.createdId && result.destination)router.push(result.destination);
     return result;
+    } catch {return {error:"No pudimos confirmar el guardado. Revisá la conexión y consultá la lista antes de reintentar."};}
   }, {} as TaskActionState);
   const [planning, setPlanning] = useState("date" in initialPlanning ? "date" : initialPlanning.list);
   const [title, setTitle] = useState(edit?.title ?? "");

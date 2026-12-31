@@ -83,7 +83,7 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
       ["/hoy", "Hoy"], ["/semana", "Semana"], ["/agregar", "Agregar"],
       ["/calendario", "Calendario"], ["/mas", "Más"], ["/este-mes", "Este mes"],
       ["/algun-dia", "Algún día"], ["/categorias", "Categorías"],
-      ["/busqueda", "Búsqueda"], ["/papelera", "Papelera"], ["/configuracion", "Configuración"],
+      ["/busqueda", "Búsqueda"], ["/archivo","Archivo"], ["/papelera", "Papelera"], ["/configuracion", "Configuración"],
     ];
     for (const [path, label] of routes) {
       const guest = await fetch(base + path, { redirect: "manual" });
@@ -126,4 +126,20 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
     assert.equal((await fetch(base + "/hoy", { redirect: "manual" })).status, 307);
 
   });
+});
+
+
+test("PWA: manifiesto instalable, iconos PNG, service worker sin caché de datos",async()=>{
+ await withServer(false,async({base,response})=>{
+  assert.match(await response.text(),/manifest.webmanifest/);
+  const manifest=await (await fetch(base+"/manifest.webmanifest")).json();
+  assert.equal(manifest.display,"standalone");assert.equal(manifest.start_url,"/");assert.equal(manifest.scope,"/");
+  for(const icon of manifest.icons){
+   const response=await fetch(base+icon.src);assert.equal(response.status,200);assert.match(response.headers.get("content-type"),/image\/png/);
+   const buffer=Buffer.from(await response.arrayBuffer());const [w,h]=icon.sizes.split("x").map(Number);
+   assert.equal(buffer.readUInt32BE(16),w);assert.equal(buffer.readUInt32BE(20),h);
+  }
+  assert.ok(manifest.icons.some(i=>i.purpose==="maskable"));
+  const worker=await fetch(base+"/sw.js");assert.equal(worker.status,200);assert.match(worker.headers.get("cache-control"),/no-store/);assert.match(await worker.text(),/Sin conexión/);
+ });
 });

@@ -4,6 +4,7 @@ import { requireAuthenticatedUser } from "@/lib/auth-session";
 import { getMyRepository } from "@/db/session";
 import { ViewHeading } from "@/components/navigation/view";
 import { Button } from "@/components/ui/button";
+import { InstallPwa } from "@/components/pwa/pwa-runtime";
 import { PreferencesForm } from "@/components/preferences/preferences-form";
 import { initialPreferences } from "@/lib/preferences/input";
 
@@ -23,6 +24,7 @@ export default async function ConfigurationPage(){
        <form action={logout} className="mt-4"><Button type="submit" variant="outline"><LogOut size={16}/> Cerrar sesión</Button></form>
      </section>
      <section className="flex items-center justify-between rounded-xl border border-border bg-card p-4 sm:p-5"><h2 className="font-semibold">Apariencia</h2><span className="flex items-center gap-2 text-sm text-muted-foreground"><Moon size={16}/> Oscura</span></section>
+     <InstallPwa/>
      <PreferencesForm values={{defaultList,defaultPriority,sortMode,weekStart,snoozeMinutes,pushEnabled,notificationSound}}/>
    </div>
  </>;
