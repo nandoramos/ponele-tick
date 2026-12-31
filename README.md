@@ -105,3 +105,7 @@ Siete días en una lista vertical tanto en web como en celular, con Hoy destacad
 ## Calendario (#14)
 
 Grilla mensual con días vecinos, inicio de semana configurable, navegación por mes, Hoy y panel inferior editable con la fila común. En móvil se muestran puntos por categorías presentes; escritorio hasta tres títulos y contador del resto. Seleccionar un día vecino navega a su mes. La captura del día funciona aunque no tenga tareas. Las apariciones recurrentes pasadas y actuales se pueden completar; las futuras se ven sin habilitar el tick.
+
+## Búsqueda (#15)
+
+Busca texto literal sin distinguir mayúsculas en nombre y notas, con filtros combinables de categoría (incluye Sin categoría), estado, prioridad, planificación y rango de fechas. Las tareas sin fecha no coinciden con un rango de fechas. Se consultan apariciones existentes, incluido hoy; las recurrentes futuras quedan reservadas a vistas de planificación. Las apariciones pasadas aún no generadas se consultan navegando el calendario. Las filas mantienen los ticks, menús y datos de contexto, y al volver del detalle se conserva la URL de búsqueda.
