@@ -8,9 +8,9 @@ export type TaskRowData = Pick<Item, "id" | "title" | "hasCheckbox" | "isEvent" 
   canComplete?: boolean;
 };
 
-export function toTaskRow(task: Item): TaskRowData {
+export function toTaskRow(task: Item, today?: string): TaskRowData {
   const { id, title, hasCheckbox, isEvent, priority, categoryId, scheduledTime, manualOrder } = task;
-  return { id, title, hasCheckbox, isEvent, priority, categoryId, scheduledTime, manualOrder, completed: hasCheckbox && task.completedAt !== null, createdAt: task.createdAt.toISOString() };
+  return { id, title, hasCheckbox, isEvent, priority, categoryId, scheduledTime, manualOrder, completed: hasCheckbox && task.completedAt !== null, createdAt: task.createdAt.toISOString(), isRecurring: !!task.seriesId, canComplete: !task.seriesId || !today || !task.scheduledDate || task.scheduledDate <= today };
 }
 
 export function orderTaskRows(rows: readonly TaskRowData[], mode: "manual" | "priority" = "manual") {

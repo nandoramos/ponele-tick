@@ -41,6 +41,7 @@ export function TaskListClient({ tasks, categories, planning, mode, showQuickAdd
   }
   function drop(id: string, target: DropTarget) {
     if (target.key===key && mode!=="manual") return;
+    if(target.key!==key && tasks.find(t=>t.id===id)?.isRecurring){setError("Por ahora no se puede mover una aparición a otra fecha.");return;}
     command(()=>moveTaskAction(id,target.key,target.targetId,target.after));
   }
   function step(id: string, direction: -1|1) {

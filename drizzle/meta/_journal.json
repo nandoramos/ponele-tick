@@ -22,6 +22,13 @@
       "when": 1798672473690,
       "tag": "0002_lethal_vulcan",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798672997779,
+      "tag": "0003_freezing_rocket_racer",
+      "breakpoints": true
     }
   ]
 }
