@@ -20,7 +20,7 @@ export function PwaRuntime(){
   return ()=>{window.removeEventListener("beforeinstallprompt",onPrompt);window.removeEventListener("appinstalled",installed);};
  },[]);
  if(online)return null;
- return <div role="status" className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-amber-200 px-3 py-2 text-sm font-medium text-amber-950"><WifiOff size={17}/> Sin conexión. Los cambios no se guardarán hasta que vuelvas a conectarte y los confirmes.</div>;
+ return <div role="status" className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-warning px-3 py-2 text-sm font-medium text-warning-foreground"><WifiOff size={17}/> Sin conexión. Los cambios no se guardarán hasta que vuelvas a conectarte y los confirmes.</div>;
 }
 export function InstallPwa(){
  const state=useSyncExternalStore(subscribeInstall,installSnapshot,()=>"manual");

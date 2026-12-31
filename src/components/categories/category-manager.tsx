@@ -1,5 +1,6 @@
 "use client";
 import { useState,useTransition } from "react";
+import { brand } from "@/lib/brand";
 import Link from "next/link";
 import { Plus,Pencil,Trash2,ChevronRight,ArrowUp,ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,12 @@ type Category={id:string;name:string;color:string;icon:string};
 export function CategoryManager({categories}:{categories:Category[]}){
   const [editing,setEditing]=useState<Category|"new"|null>(null);
   const [name,setName]=useState("");
-  const [color,setColor]=useState("#818cf8");
+  const [color,setColor]=useState(brand.primary);
   const [icon,setIcon]=useState<string>("house");
   const [error,setError]=useState("");
   const [busy,startTransition]=useTransition();
   function edit(category:Category|"new"){
-    setEditing(category);setName(category==="new"?"":category.name);setColor(category==="new"?"#818cf8":category.color);setIcon(category==="new"?"house":category.icon);setError("");
+    setEditing(category);setName(category==="new"?"":category.name);setColor(category==="new"?brand.primary:category.color);setIcon(category==="new"?"house":category.icon);setError("");
   }
   function run(action:()=>Promise<{error?:string}>,close=false){
     setError("");

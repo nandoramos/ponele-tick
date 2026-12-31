@@ -19,7 +19,7 @@ export default async function ArchivePage(){
  const singles=archived.rows.filter(row=>!row.archiveBatchId);
  function rowDetail(row:Item){return <>
   <div className="text-xs text-muted-foreground capitalize">{row.scheduledDate?formatDay(row.scheduledDate):planningLabels[row.flexibleList??"week"]}{row.scheduledTime?" · "+row.scheduledTime.slice(0,5):""} · {row.categoryId?categoryNames.get(row.categoryId)??"Sin categoría":"Sin categoría"}</div>
-  {row.completedAt&&<p className="flex items-center gap-1 text-xs text-emerald-400"><CheckCircle2 size={14}/> Completada: {dateTime(row.completedAt)}</p>}
+  {row.completedAt&&<p className="flex items-center gap-1 text-xs text-primary"><CheckCircle2 size={14}/> Completada: {dateTime(row.completedAt)}</p>}
   {row.notes&&<p className="whitespace-pre-wrap text-sm">{row.notes}</p>}
  </>;}
  return <>

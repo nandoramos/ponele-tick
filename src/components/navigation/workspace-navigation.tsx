@@ -46,7 +46,7 @@ export function Brand() {
 
 export function DesktopNavigation({ account, accountInitial }: { account: string; accountInitial: string }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-[#151827] px-4 pb-4 pt-6 md:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-navigation px-4 pb-4 pt-6 md:flex">
       <div className="px-2 pb-7"><Brand /></div>
       <nav aria-label="Navegación de escritorio" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         <div className="mb-4"><NavItem destination={addDestination} /></div>
@@ -64,7 +64,7 @@ export function DesktopNavigation({ account, accountInitial }: { account: string
 
 export function MobileNavigation() {
   return (
-    <nav aria-label="Navegación inferior" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[#151827] px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden">
+    <nav aria-label="Navegación inferior" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-navigation px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden">
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
         {mobileDestinations.map(destination => <NavItem key={destination.href} destination={destination} mobile />)}
       </div>

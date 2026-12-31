@@ -43,7 +43,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
      <div className="grid grid-cols-7 gap-px bg-border">
        {days.map(date=>{
          const rows=tasks.filter(t=>t.scheduledDate===date);
-         const colors=[...new Set(rows.map(t=>t.categoryId))].map(id=>({id,label:id?categoryMap.get(id)?.name??"Sin categoría":"Sin categoría",color:id?categoryMap.get(id)?.color??"#9ca3af":"#9ca3af"}));
+         const colors=[...new Set(rows.map(t=>t.categoryId))].map(id=>({id,label:id?categoryMap.get(id)?.name??"Sin categoría":"Sin categoría",color:id?categoryMap.get(id)?.color??"var(--muted-foreground)":"var(--muted-foreground)"}));
          const chosen=date===selected,otherMonth=date.slice(0,7)!==selectedMonth;
          return <Link key={date} prefetch={false} href={"/calendario?fecha="+date} aria-current={chosen?"date":undefined} aria-label={formatDay(date)+(rows.length?", "+rows.length+" elementos":", sin tareas")} className={cn("relative flex min-h-14 min-w-0 flex-col items-start gap-1 bg-card p-1 hover:bg-secondary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring sm:min-h-20 md:min-h-28 md:p-2",chosen&&"ring-2 ring-inset ring-primary bg-primary/10",otherMonth&&!chosen&&"bg-background/70 text-muted-foreground")}>
            <span className={cn("grid size-6 place-items-center rounded-full text-xs font-medium sm:size-7 sm:text-sm",date===today&&"bg-primary text-primary-foreground",chosen&&date!==today&&"text-primary font-bold")}>{Number(date.slice(-2))}</span>
@@ -52,7 +52,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
            </div>
            <div className="hidden w-full min-w-0 space-y-1 md:block" aria-hidden="true">
              {rows.slice(0,3).map(task=><div key={task.id} className={cn("flex min-w-0 items-center gap-1 rounded bg-background/50 px-1 py-0.5 text-[11px]",task.completedAt&&"text-muted-foreground line-through")}>
-               <span className="size-1.5 shrink-0 rounded-full" style={{backgroundColor:task.categoryId?categoryMap.get(task.categoryId)?.color??"#9ca3af":"#9ca3af"}}/>
+               <span className="size-1.5 shrink-0 rounded-full" style={{backgroundColor:task.categoryId?categoryMap.get(task.categoryId)?.color??"var(--muted-foreground)":"var(--muted-foreground)"}}/>
                <span className="min-w-0 flex-1 truncate">{task.title}</span>
                {task.isEvent&&<CalendarDays size={11} className="shrink-0"/>}{task.seriesId&&<Repeat2 size={11} className="shrink-0"/>}{task.reminders.length>0&&<Bell size={11} className="shrink-0"/>}
              </div>)}
