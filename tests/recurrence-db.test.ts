@@ -23,6 +23,7 @@ test("recurrencias: apariciones independientes, idempotentes y protegidas", asyn
     const [fri]=await alice.listActiveItems({date:"2025-01-10"});
     assert.equal(mon.seriesId,series.id); assert.notEqual(mon.id,wed.id); assert.notEqual(wed.id,fri.id);
     assert.equal((await alice.listActiveItems({date:day}))[0].id,mon.id);
+    assert.deepEqual((await alice.listDateRange(day,"2025-01-12")).map(t=>t.id),[mon.id,wed.id,fri.id]);
     assert.equal((await alice.listActiveItems({date:"2025-01-13"})).length,0);
     assert.ok(await alice.setItemCompleted(mon.id,true));
     assert.equal((await alice.getItem(wed.id)).completedAt,null);

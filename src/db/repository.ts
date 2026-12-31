@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, recurrenceSeries, users } from "./schema";
+import { datesBetween } from "../lib/tasks/dates";
 import { localDate, planningKey, type Planning } from "../lib/tasks/input";
 
 import { randomUUID } from "node:crypto";
@@ -34,17 +35,20 @@ export function ownerRepository(db: Database, owner: Owner) {
     const [settings]=await db.select({timezone:preferences.timezone}).from(preferences).where(eq(preferences.ownerId,owner.id));
     return localDate(settings?.timezone??undefined);
   }
-  async function materializeDate(date:string){
+  async function materializeRange(from:string,to:string){
+    const dates=datesBetween(from,to);
+    if(!dates.length)return;
     await db.transaction(async tx=>{
-      const series=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,date))).for("update");
-      for(const template of series){
+      const series=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,to))).orderBy(asc(recurrenceSeries.id)).for("update");
+      const values:(Omit<typeof items.$inferInsert,"manualOrder">&{manualOrder:ReturnType<typeof newRank>})[]=[];
+      for(const template of series)for(const date of dates){
         if(!occursOn(template,date)) continue;
-        const fields=fieldsOf(effectiveVersion(template,date));
-        await tx.insert(items).values({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,...fields,scheduledDate:date,flexibleList:null,manualOrder:newRank({date})})
-          .onConflictDoNothing({target:[items.seriesId,items.occurrenceDate]});
+        values.push({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,...fieldsOf(effectiveVersion(template,date)),scheduledDate:date,flexibleList:null,manualOrder:newRank({date})});
       }
+      for(let index=0;index<values.length;index+=250)await tx.insert(items).values(values.slice(index,index+250)).onConflictDoNothing({target:[items.seriesId,items.occurrenceDate]});
     });
   }
+  const materializeDate=(date:string)=>materializeRange(date,date);
 
   const ownedItem = (id: string) => and(eq(items.ownerId, owner.id), eq(items.id, id));
   return {
@@ -154,6 +158,10 @@ export function ownerRepository(db: Database, owner: Owner) {
       const filter = planning ? ("date" in planning ? eq(items.scheduledDate, planning.date) : eq(items.flexibleList, planning.list)) : or(isNull(items.seriesId),lte(items.scheduledDate,await ownerToday()));
       return db.select().from(items).where(and(active, filter))
         .orderBy(asc(sql`${items.completedAt} IS NOT NULL`), asc(items.manualOrder), desc(items.createdAt), asc(items.id));
+    },
+    async listDateRange(from:string,to:string){
+      await materializeRange(from,to);
+      return db.select().from(items).where(and(active,gte(items.scheduledDate,from),lte(items.scheduledDate,to))).orderBy(asc(items.scheduledDate),asc(sql`${items.completedAt} IS NOT NULL`),asc(items.manualOrder),desc(items.createdAt),asc(items.id));
     },
     async updateItem(id: string, input: CreateItem, completion?: Date, scope: SeriesScope = "single", rule?: RecurrenceRule) {
       const current=await db.select().from(items).where(and(active,eq(items.id,id))).then(rows=>rows[0]);

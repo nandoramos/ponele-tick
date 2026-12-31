@@ -18,7 +18,7 @@ export default async function Hoy() {
     <>
       <MidnightRefresh day={today} timezone={timezone} />
       <ViewHeading title="Hoy"><span className="capitalize">{formatDay(today)}</span></ViewHeading>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6">
         <section aria-labelledby="hoy-titulo">
           <h2 id="hoy-titulo" className="mb-3 text-sm font-semibold">Tareas de hoy</h2>
           <TaskList settings={settings} tasks={dailyTasks} categories={categories} planning={{ date: today }} />
