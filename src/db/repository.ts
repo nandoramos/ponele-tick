@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, recurrenceSeries, users } from "./schema";
 import { localDate, planningKey, type Planning } from "../lib/tasks/input";
 
-import { recurrenceDates, type RecurrenceRule } from "../lib/recurrence/rules";
+import { randomUUID } from "node:crypto";
+import { effectiveVersion, occursOn, fieldsOf, revisedVersions, type SeriesScope, type TemplateFields } from "../lib/recurrence/series";
+import { type RecurrenceRule } from "../lib/recurrence/rules";
 
 type Database = Pick<PgDatabase<PgQueryResultHKT, typeof schema>, "insert" | "select" | "update" | "delete" | "transaction">;
 export type Owner = { id: string; name?: string | null; email?: string | null };
@@ -24,23 +26,26 @@ const initialCategories = [
 // Internal data layer. In application code, construct only from a verified server session.
 export function ownerRepository(db: Database, owner: Owner) {
   if (!owner.id.startsWith("google:") || owner.id.length <= 7) throw new Error("Identidad inválida.");
-  const active = and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt));
+  const active = and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt), eq(items.recurrenceSuppressed,false));
   const byPlan = (plan: Planning) => "date" in plan ? eq(items.scheduledDate, plan.date) : eq(items.flexibleList, plan.list);
   const completionGroup = (completed: boolean) => sql`(${items.completedAt} IS NOT NULL) = ${completed}`;
-  const newRank = (plan: Planning, completed = false) => sql<number>`coalesce((select min(i.manual_order) from items i where i.owner_id = ${owner.id} and i.deleted_at is null and i.archived_at is null and (i.completed_at is not null) = ${completed} and ${"date" in plan ? sql`i.scheduled_date = ${plan.date}` : sql`i.flexible_list = ${plan.list}`}), 0) - 1`;
+  const newRank = (plan: Planning, completed = false) => sql<number>`coalesce((select min(i.manual_order) from items i where i.owner_id = ${owner.id} and i.deleted_at is null and i.archived_at is null and not i.recurrence_suppressed and (i.completed_at is not null) = ${completed} and ${"date" in plan ? sql`i.scheduled_date = ${plan.date}` : sql`i.flexible_list = ${plan.list}`}), 0) - 1`;
   async function ownerToday(){
     const [settings]=await db.select({timezone:preferences.timezone}).from(preferences).where(eq(preferences.ownerId,owner.id));
     return localDate(settings?.timezone??undefined);
   }
   async function materializeDate(date:string){
-    const series=await db.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,date)));
-    for(const template of series){
-      if(!recurrenceDates(template.rule,template.startDate,date,date).length) continue;
-      const {title,notes,hasCheckbox,isEvent,categoryId,priority,scheduledTime}=template;
-      await db.insert(items).values({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,title,notes,hasCheckbox,isEvent,categoryId,priority,scheduledTime,scheduledDate:date,flexibleList:null,manualOrder:newRank({date})})
-        .onConflictDoNothing({target:[items.seriesId,items.occurrenceDate]});
-    }
+    await db.transaction(async tx=>{
+      const series=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),lte(recurrenceSeries.startDate,date))).for("update");
+      for(const template of series){
+        if(!occursOn(template,date)) continue;
+        const fields=fieldsOf(effectiveVersion(template,date));
+        await tx.insert(items).values({ownerId:owner.id,seriesId:template.id,occurrenceDate:date,...fields,scheduledDate:date,flexibleList:null,manualOrder:newRank({date})})
+          .onConflictDoNothing({target:[items.seriesId,items.occurrenceDate]});
+      }
+    });
   }
+
   const ownedItem = (id: string) => and(eq(items.ownerId, owner.id), eq(items.id, id));
   return {
     async ensureAccount() {
@@ -91,6 +96,8 @@ export function ownerRepository(db: Database, owner: Owner) {
         if (!category) return false;
         await tx.update(items).set({categoryId:null,updatedAt:new Date()}).where(and(eq(items.ownerId,owner.id),eq(items.categoryId,id)));
         await tx.update(recurrenceSeries).set({categoryId:null,updatedAt:new Date()}).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.categoryId,id)));
+        const seriesRows=await tx.select().from(recurrenceSeries).where(eq(recurrenceSeries.ownerId,owner.id)).for("update");
+        for(const series of seriesRows) if(series.versions.some(v=>v.categoryId===id)) await tx.update(recurrenceSeries).set({versions:series.versions.map(v=>v.categoryId===id?{...v,categoryId:null}:v)}).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,series.id)));
         await tx.delete(categories).where(and(eq(categories.ownerId,owner.id),eq(categories.id,id)));
         return true;
       });
@@ -130,46 +137,103 @@ export function ownerRepository(db: Database, owner: Owner) {
       const [series]=await db.insert(recurrenceSeries).values({ownerId:owner.id,title:input.title.trim(),notes:input.notes,hasCheckbox:input.hasCheckbox,isEvent:input.isEvent,categoryId:input.categoryId,priority:input.priority,scheduledTime:input.scheduledTime,startDate:input.scheduledDate,rule}).returning();
       return series;
     },
-    async getSeries(id:string){
+    async getSeries(id:string,date?:string){
       const [series]=await db.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,id)));
-      return series;
+      return series && date ? {...series,...effectiveVersion(series,date)} : series;
     },
     async getItem(id: string) {
       const [row] = await db.select().from(items).where(ownedItem(id));
       return row;
     },
     async getActiveItem(id: string) {
-      const [row] = await db.select().from(items).where(and(ownedItem(id), isNull(items.archivedAt), isNull(items.deletedAt)));
+      const [row] = await db.select().from(items).where(and(active,eq(items.id,id)));
       return row;
     },
     async listActiveItems(planning?: { date: string } | { list: "week" | "month" | "someday" }) {
       if(planning && "date" in planning) await materializeDate(planning.date);
-      const filter = planning ? ("date" in planning ? eq(items.scheduledDate, planning.date) : eq(items.flexibleList, planning.list)) : or(isNull(items.seriesId),lte(items.occurrenceDate,await ownerToday()));
-      return db.select().from(items).where(and(eq(items.ownerId, owner.id), isNull(items.archivedAt), isNull(items.deletedAt), filter))
+      const filter = planning ? ("date" in planning ? eq(items.scheduledDate, planning.date) : eq(items.flexibleList, planning.list)) : or(isNull(items.seriesId),lte(items.scheduledDate,await ownerToday()));
+      return db.select().from(items).where(and(active, filter))
         .orderBy(asc(sql`${items.completedAt} IS NOT NULL`), asc(items.manualOrder), desc(items.createdAt), asc(items.id));
     },
-    async updateItem(id: string, input: CreateItem, completion?: Date) {
+    async updateItem(id: string, input: CreateItem, completion?: Date, scope: SeriesScope = "single", rule?: RecurrenceRule) {
+      const current=await db.select().from(items).where(and(active,eq(items.id,id))).then(rows=>rows[0]);
+      if(!current) return undefined;
+      if(current.seriesId && scope!=="single"){
+        if(!current.occurrenceDate||input.scheduledDate!==current.scheduledDate)return undefined;
+        return db.transaction(async tx=>{
+          const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId!))).for("update");
+          if(!series)return undefined;
+          const fields:TemplateFields={title:input.title.trim(),notes:input.notes??null,hasCheckbox:input.hasCheckbox??true,isEvent:input.isEvent??false,priority:input.priority??"medium",categoryId:input.categoryId??null,scheduledTime:input.scheduledTime??null};
+          const versions=revisedVersions(series,current.occurrenceDate!,scope,fields,rule);
+          const changed={...series,versions};
+          // A selected appearance must still be present if changing its pattern.
+          if(rule&&!occursOn(changed,current.occurrenceDate!))return undefined;
+          await tx.update(recurrenceSeries).set({versions,updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
+          const rows=await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),isNull(items.deletedAt),isNull(items.archivedAt),isNull(items.completedAt),scope==="future"?gte(items.occurrenceDate,current.occurrenceDate!):undefined)).for("update");
+          for(const row of rows){
+            if(row.recurrenceException&&row.id!==id)continue;
+            const date=row.occurrenceDate!;
+            const matches=occursOn(changed,date);
+            await tx.update(items).set({...fieldsOf(effectiveVersion(changed,date)),recurrenceSuppressed:!matches,recurrenceException:false,updatedAt:new Date()}).where(and(eq(items.ownerId,owner.id),eq(items.id,row.id)));
+          }
+          const [result]=await tx.select().from(items).where(ownedItem(id));
+          return result;
+        });
+      }
+      if(current.seriesId && (!input.scheduledDate||(current.completedAt&&input.scheduledDate>await ownerToday())))return undefined;
       const [row] = await db.update(items).set({
         title: input.title.trim(), notes: input.notes ?? null, hasCheckbox: input.hasCheckbox ?? true,
+        recurrenceException: !!current.seriesId,
         isEvent: input.isEvent ?? false, priority: input.priority ?? "medium", categoryId: input.categoryId ?? null,
         scheduledTime: input.scheduledTime ?? null, scheduledDate: input.scheduledDate ?? null,
         flexibleList: input.scheduledDate ? null : input.flexibleList ?? "week",
         completedAt: input.hasCheckbox === false ? null : completion ? sql`CASE WHEN ${items.completedAt} IS NOT NULL THEN ${completion.toISOString()}::timestamptz ELSE NULL END` : sql`${items.completedAt}`,
         updatedAt: new Date(),
-      }).where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt), or(isNull(items.seriesId), input.scheduledDate ? eq(items.scheduledDate,input.scheduledDate) : sql`false`))).returning();
+      }).where(and(active,eq(items.id,id))).returning();
       return row;
     },
     async duplicateItem(id: string) {
-      const [source] = await db.select().from(items).where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt)));
+      const [source] = await db.select().from(items).where(and(active,eq(items.id,id)));
       if (!source) return undefined;
       const { title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList } = source;
       const [row] = await db.insert(items).values({ ownerId: owner.id, title, notes, hasCheckbox, isEvent, priority, categoryId, scheduledTime, scheduledDate, flexibleList, manualOrder: newRank(scheduledDate ? {date:scheduledDate} : {list:flexibleList ?? "week"}) }).returning();
       return row;
     },
-    async trashItem(id: string) {
+    async trashItem(id: string, scope: SeriesScope="single") {
+      const current=await db.select().from(items).where(and(active,eq(items.id,id))).then(rows=>rows[0]);
+      if(!current)return undefined;
+      if(current.seriesId&&scope!=="single")return db.transaction(async tx=>{
+        const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId!))).for("update");
+        if(!series)return undefined;
+        const now=new Date();const batch=randomUUID();const fromDate=scope==="all"?series.startDate:current.occurrenceDate!;
+        await tx.update(recurrenceSeries).set({cancellations:[...series.cancellations,{id:batch,fromDate,deletedAt:now.toISOString()}],updatedAt:now}).where(eq(recurrenceSeries.id,series.id));
+        await tx.update(items).set({deletedAt:now,seriesDeletionId:batch,updatedAt:now}).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),gte(items.occurrenceDate,fromDate),isNull(items.deletedAt)));
+        return current;
+      });
       const [row] = await db.update(items).set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(ownedItem(id), isNull(items.deletedAt), isNull(items.archivedAt))).returning();
       return row;
+    },
+    // Restore a single deletion or the entire recoverable series deletion batch.
+    async restoreTrashedItem(id:string){
+      return db.transaction(async tx=>{
+        const [current]=await tx.select().from(items).where(ownedItem(id));
+        if(!current?.deletedAt)return false;
+        if(!current.seriesId){
+          await tx.update(items).set({deletedAt:null,updatedAt:new Date()}).where(ownedItem(id));return true;
+        }
+        const [series]=await tx.select().from(recurrenceSeries).where(and(eq(recurrenceSeries.ownerId,owner.id),eq(recurrenceSeries.id,current.seriesId))).for("update");
+        if(!series)return false;
+        const batch=current.seriesDeletionId;
+        const cancellations=series.cancellations.filter(c=>c.id!==batch);
+        if(batch)await tx.update(recurrenceSeries).set({cancellations,updatedAt:new Date()}).where(eq(recurrenceSeries.id,series.id));
+        const candidates=batch?await tx.select().from(items).where(and(eq(items.ownerId,owner.id),eq(items.seriesId,series.id),eq(items.seriesDeletionId,batch))).for("update"):[current];
+        for(const row of candidates){
+          const covering=cancellations.find(c=>c.fromDate<=row.occurrenceDate!);
+          await tx.update(items).set({deletedAt:covering?new Date(covering.deletedAt):null,seriesDeletionId:covering?.id??null,updatedAt:new Date()}).where(ownedItem(row.id));
+        }
+        return true;
+      });
     },
     async setListSortMode(plan: Planning, mode: "manual" | "priority") {
       await db.update(preferences).set({ listSortModes: sql`jsonb_set(${preferences.listSortModes}, ARRAY[${planningKey(plan)}]::text[], to_jsonb(${mode}::text), true)` })
@@ -202,13 +266,13 @@ export function ownerRepository(db: Database, owner: Owner) {
       const today = await ownerToday();
       const [row] = await db.update(items)
         .set({ completedAt: completed ? sql`coalesce(${items.completedAt}, ${now.toISOString()}::timestamptz)` : null, updatedAt: now })
-        .where(and(ownedItem(id), eq(items.hasCheckbox, true), isNull(items.deletedAt), isNull(items.archivedAt), completed ? or(isNull(items.seriesId),lte(items.occurrenceDate,today)) : undefined)).returning();
+        .where(and(active,eq(items.id,id), eq(items.hasCheckbox, true), completed ? or(isNull(items.seriesId),lte(items.scheduledDate,today)) : undefined)).returning();
       return row;
     },
     async setCompletedAt(id: string, completedAt: Date | null) {
       const today=await ownerToday();
       const [row] = await db.update(items).set({ completedAt, updatedAt: new Date() })
-        .where(and(ownedItem(id), eq(items.hasCheckbox, true), isNull(items.deletedAt), isNull(items.archivedAt),completedAt ? or(isNull(items.seriesId),lte(items.occurrenceDate,today)) : undefined)).returning();
+        .where(and(active,eq(items.id,id), eq(items.hasCheckbox, true),completedAt ? or(isNull(items.seriesId),lte(items.scheduledDate,today)) : undefined)).returning();
       return row;
     },
   };

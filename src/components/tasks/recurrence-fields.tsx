@@ -5,14 +5,14 @@ import { defaultRule, weekdayNames, recurrenceSummary, type Frequency, type Recu
 
 const units = {daily:"días",weekly:"semanas",monthly:"meses",yearly:"años"};
 
-export function RecurrenceFields({date,fieldClass}:{date:string;fieldClass:string}) {
-  const [frequency,setFrequency]=useState<Frequency|"none">("none");
-  const [rule,setRule]=useState<RecurrenceRule>(()=>defaultRule(date));
+export function RecurrenceFields({date,fieldClass,initial}:{date:string;fieldClass:string;initial?:RecurrenceRule}) {
+  const [frequency,setFrequency]=useState<Frequency|"none">(initial?.frequency??"none");
+  const [rule,setRule]=useState<RecurrenceRule>(()=>initial??defaultRule(date));
   const update=(patch:Partial<RecurrenceRule>)=>setRule(current=>({...current,...patch}));
   return <div className="space-y-3 rounded-lg border border-border p-3">
     <label className="block space-y-1 text-sm">Repetición
       <select name="recurrence" className={fieldClass} value={frequency} onChange={e=>{const value=e.target.value as Frequency|"none";setFrequency(value);if(value!=="none") update({frequency:value});}}>
-        <option value="none">No se repite</option><option value="daily">Diaria</option><option value="weekly">Semanal</option><option value="monthly">Mensual</option><option value="yearly">Anual</option>
+        {!initial&&<option value="none">No se repite</option>}<option value="daily">Diaria</option><option value="weekly">Semanal</option><option value="monthly">Mensual</option><option value="yearly">Anual</option>
       </select>
     </label>
     {frequency!=="none"&&<>
