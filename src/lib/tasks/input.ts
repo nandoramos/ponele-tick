@@ -1,3 +1,4 @@
+import { parseReminders } from "../reminders/config";
 import type { CreateItem } from "@/db/repository";
 
 export const planningLabels = { week: "Esta semana", month: "Este mes", someday: "Algún día" } as const;
@@ -68,10 +69,13 @@ export function parseTaskInput(form: FormData, defaults: TaskDefaults, quick: bo
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, error: "Ingresá una hora válida." };
   const notes = value("notes");
   if (notes.length > 10000) return { ok: false, error: "Las notas pueden tener hasta 10.000 caracteres." };
+  const reminders=parseReminders(form.get("reminders"),"date" in planning,time||null);
+  if(!reminders.ok)return {ok:false,error:reminders.error};
   const task: CreateItem = {
     title, priority, categoryId: categoryId || null,
     notes: notes || null,
     scheduledTime: time || null,
+    reminders:reminders.reminders,
     hasCheckbox: quick || form.get("checkboxConfigured") !== "1" || form.get("hasCheckbox") === "on",
     isEvent: !quick && form.get("isEvent") === "on",
     ...("date" in planning ? { scheduledDate: planning.date } : { flexibleList: planning.list }),

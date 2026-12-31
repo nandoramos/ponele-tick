@@ -18,7 +18,7 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <ViewHeading title="Agregar" />
-      <TaskForm defaults={{ defaultList: defaults.defaultList, defaultPriority: defaults.defaultPriority }} initialPlanning={planning} categories={categories} initialCategory={initialCategory} today={today} cancelHref={planningPath(planning, today)} />
+      <TaskForm defaultSnooze={settings?.snoozeMinutes??60} defaults={{ defaultList: defaults.defaultList, defaultPriority: defaults.defaultPriority }} initialPlanning={planning} categories={categories} initialCategory={initialCategory} today={today} cancelHref={planningPath(planning, today)} />
     </>
   );
 }

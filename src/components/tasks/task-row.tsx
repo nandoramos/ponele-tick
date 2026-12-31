@@ -35,11 +35,11 @@ export function TaskRow({ task, category, busy, onToggle, onDrop, onMove, onStep
         {task.isRecurring && <Repeat2 size={16} className="text-muted-foreground" aria-label="Recurrente" />}
         {task.hasReminder && <Bell size={15} className="text-muted-foreground" aria-label="Recordatorio" />}
       </div>
-      {(!task.isRecurring||manual)&&<details className="relative">
+      {((!task.isRecurring&&!task.hasReminder)||manual)&&<details className="relative">
         <summary aria-label={"Acciones de " + task.title} className="grid size-7 cursor-pointer list-none place-items-center rounded text-muted-foreground hover:bg-secondary"><Ellipsis size={17} aria-hidden="true" /></summary>
         <div className="absolute right-0 top-8 z-20 min-w-40 rounded-lg border border-border bg-popover p-1 shadow-xl text-sm">
           {manual && <>{([-1,1] as const).map(direction => <button key={direction} type="button" disabled={busy} onClick={event => {event.currentTarget.closest("details")?.removeAttribute("open");onStep(direction);}} className="block w-full rounded px-3 py-2 text-left hover:bg-secondary">{direction===-1?"Subir":"Bajar"}</button>)}</>}
-          {!task.isRecurring && (["week","month","someday"] as const).map(list => <button key={list} type="button" disabled={busy} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");onMove("list:"+list);}} className="block w-full rounded px-3 py-2 text-left hover:bg-secondary">Mover a {{week:"Esta semana",month:"Este mes",someday:"Algún día"}[list]}</button>)}
+          {!task.isRecurring && !task.hasReminder && (["week","month","someday"] as const).map(list => <button key={list} type="button" disabled={busy} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");onMove("list:"+list);}} className="block w-full rounded px-3 py-2 text-left hover:bg-secondary">Mover a {{week:"Esta semana",month:"Este mes",someday:"Algún día"}[list]}</button>)}
         </div>
       </details>}
     </li>

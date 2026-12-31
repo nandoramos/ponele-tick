@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Copy, Pencil, Trash2, ArrowRightLeft, Repeat2, Archive } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Pencil, Trash2, ArrowRightLeft, Repeat2, Archive, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { reminderLabel,durationLabel } from "@/lib/reminders/config";
 import { scopeLabels, type SeriesScope } from "@/lib/recurrence/series";
 import type { RecurrenceRule } from "@/lib/recurrence/rules";
 import { TaskForm, type EditableTask } from "./task-form";
 import { archiveTaskAction, duplicateTaskAction, setTaskCompletionAction, trashTaskAction } from "@/lib/tasks/actions";
 import { formatDay, planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
-type Props = { recurringRule?:RecurrenceRule; seriesStart?:string; recurringSummary?: string; canComplete?: boolean; task: EditableTask & { completed: boolean; categoryId: string | null }; planning: Planning; categories: { id: string; name: string; color: string }[]; defaults: TaskDefaults; today: string; fallback: string; formattedCompletion?: string };
+type Props = { defaultSnooze?:number; recurringRule?:RecurrenceRule; seriesStart?:string; recurringSummary?: string; canComplete?: boolean; task: EditableTask & { completed: boolean; categoryId: string | null }; planning: Planning; categories: { id: string; name: string; color: string }[]; defaults: TaskDefaults; today: string; fallback: string; formattedCompletion?: string };
 
-export function TaskDetail({ task, planning, categories, defaults, today, fallback, formattedCompletion, recurringSummary, canComplete, recurringRule, seriesStart }: Props) {
+export function TaskDetail({ task, planning, categories, defaults, today, fallback, formattedCompletion, recurringSummary, canComplete, recurringRule, seriesStart, defaultSnooze=60 }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -90,7 +91,7 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
       </header>
       {editing ? <>
         <h1 className="mb-4 text-xl font-bold">Editar tarea</h1>
-        <TaskForm planLocked={!!recurringSummary} recurringRule={recurringRule} seriesStart={seriesStart} edit={task} onDirty={setDirty} onSaved={() => { setDirty(false); setEditing(false); }} onCancel={() => { setDirty(false); setEditing(false); }} defaults={defaults} initialPlanning={planning} categories={categories} initialCategory={task.categoryId ?? undefined} today={today} cancelHref={fallback} />
+        <TaskForm defaultSnooze={defaultSnooze} planLocked={!!recurringSummary} recurringRule={recurringRule} seriesStart={seriesStart} edit={task} onDirty={setDirty} onSaved={() => { setDirty(false); setEditing(false); }} onCancel={() => { setDirty(false); setEditing(false); }} defaults={defaults} initialPlanning={planning} categories={categories} initialCategory={task.categoryId ?? undefined} today={today} cancelHref={fallback} />
       </> : <>
         <div className="mb-4 flex items-start gap-3">
           {task.hasCheckbox && <input type="checkbox" aria-label={task.completed ? "Desmarcar tarea" : "Completar tarea"} checked={task.completed} onChange={() => run("toggle")} disabled={pending || canComplete===false} className="mt-1 size-6 shrink-0 accent-primary" />}
@@ -108,6 +109,10 @@ export function TaskDetail({ task, planning, categories, defaults, today, fallba
             <div><dt className="text-muted-foreground">Tick</dt><dd>{task.hasCheckbox ? task.completed ? "Completada" : "Pendiente" : "Sin checkbox"}</dd></div>
             {task.completed && formattedCompletion && <div><dt className="text-muted-foreground">Completada el</dt><dd>{formattedCompletion}</dd></div>}
           </dl>
+          {!!task.reminders?.length&&<div className="space-y-2 border-t border-border pt-3">
+            <h2 className="flex items-center gap-2 text-sm font-medium"><Bell size={16}/> Recordatorios</h2>
+            {task.reminders.map(reminder=><div key={reminder.id} className="text-sm"><p>{reminderLabel(reminder)}</p>{reminder.message&&<p className="text-muted-foreground">{reminder.message}</p>}<p className="text-xs text-muted-foreground">Posponer {durationLabel(reminder.snoozeMinutes??defaultSnooze)}</p></div>)}
+          </div>}
           {task.notes && <div className="border-t border-border pt-3"><h2 className="mb-1 text-sm font-medium">Notas</h2><p className="whitespace-pre-wrap break-words text-sm">{task.notes}</p></div>}
         </section>
         <div className="mt-4 flex flex-wrap gap-2">
