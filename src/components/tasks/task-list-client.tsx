@@ -8,7 +8,7 @@ import { TaskRow, type RowCategory } from "./task-row";
 import type { DropTarget } from "./drag-handle";
 import { QuickAdd } from "./quick-add";
 
-export function TaskListClient({ tasks, categories, planning, mode, showQuickAdd }: { tasks: TaskRowData[]; categories: RowCategory[]; planning: Planning; mode: "manual" | "priority"; showQuickAdd: boolean }) {
+export function TaskListClient({ tasks, categories, planning, mode, showQuickAdd, compact }: { tasks: TaskRowData[]; categories: RowCategory[]; planning: Planning; mode: "manual" | "priority"; showQuickAdd: boolean; compact?:boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [optimistic, updateOptimistic] = useOptimistic(tasks,
@@ -53,15 +53,15 @@ export function TaskListClient({ tasks, categories, planning, mode, showQuickAdd
   }
   return (
     <div data-list-key={key} data-sort-mode={mode} className="rounded-xl border border-border bg-card data-[drop-highlight=true]:ring-2 data-[drop-highlight=true]:ring-primary">
-      <div className="flex justify-end border-b border-border px-2 py-1">
+      {(!compact||ordered.length>1) && <div className="flex justify-end border-b border-border px-2 py-1">
         <select aria-label="Orden de la lista" value={mode} disabled={pending} onChange={e => command(()=>setListSortAction(key,e.target.value as "manual"|"priority"))} className="rounded-md bg-background px-2 py-1.5 text-xs text-muted-foreground">
           <option value="manual">Orden manual</option><option value="priority">Por prioridad</option>
         </select>
-      </div>
+      </div>}
       <span role="status" className="sr-only">{pendingCount(ordered)} tareas pendientes</span>
       {ordered.length ? <ul className="divide-y divide-border">
         {ordered.map(task => <TaskRow key={task.id} task={task} category={task.categoryId ? categoryMap.get(task.categoryId) : undefined} busy={pending} onToggle={toggle} manual={mode==="manual"} onDrop={target=>drop(task.id,target)} onMove={destination=>command(()=>moveTaskAction(task.id,destination))} onStep={direction=>step(task.id,direction)} />)}
-      </ul> : <p className="px-3 py-4 text-sm text-muted-foreground">No hay tareas todavía.</p>}
+      </ul> : <p className="px-3 py-4 text-sm text-muted-foreground">{compact?"Sin tareas":"No hay tareas todavía."}</p>}
       {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
       {showQuickAdd && <div className="border-t border-border"><QuickAdd planning={planning} /></div>}
     </div>
