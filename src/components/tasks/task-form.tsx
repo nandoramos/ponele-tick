@@ -5,6 +5,8 @@ import { useActionState, useEffect, useState } from "react";
 import { ChevronDown, Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createTaskAction, updateTaskAction, type TaskActionState } from "@/lib/tasks/actions";
+import { scopeLabels, type SeriesScope } from "@/lib/recurrence/series";
+import type { RecurrenceRule } from "@/lib/recurrence/rules";
 import { RecurrenceFields } from "./recurrence-fields";
 import { isDate, planningLabels, type Planning, type TaskDefaults } from "@/lib/tasks/input";
 
@@ -12,9 +14,9 @@ export const fieldClass = "min-h-11 w-full rounded-lg border border-input bg-bac
 
 type Category = { id: string; name: string; color: string };
 export type EditableTask = { id: string; title: string; notes: string | null; priority: TaskDefaults["defaultPriority"]; scheduledTime: string | null; hasCheckbox: boolean; isEvent: boolean; completedLocal?: string };
-type Props = { planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
+type Props = { recurringRule?:RecurrenceRule; seriesStart?:string; planLocked?: boolean; edit?: EditableTask; onSaved?: () => void; onCancel?: () => void; onDirty?: (dirty: boolean) => void;  defaults: TaskDefaults; initialPlanning: Planning; categories: Category[]; initialCategory?: string; today: string; cancelHref: string };
 
-export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked }: Props) {
+export function TaskForm({ defaults, initialPlanning, categories, initialCategory, today, cancelHref, edit, onSaved, onCancel, onDirty, planLocked, recurringRule, seriesStart }: Props) {
   const [state, action, pending] = useActionState(async (previous: TaskActionState, form: FormData) => {
     const result = edit ? await updateTaskAction(edit.id, previous, form) : await createTaskAction(false, previous, form);
     if (edit && result.createdId) { onDirty?.(false); onSaved?.(); }
@@ -30,10 +32,17 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
   const [isEvent, setIsEvent] = useState(edit?.isEvent ?? false);
   const [notes, setNotes] = useState(edit?.notes ?? "");
   const [completion, setCompletion] = useState(edit?.completedLocal ?? "");
-  const dirty = !!edit && (title !== edit.title || planning !== ("date" in initialPlanning ? "date" : initialPlanning.list) || (planning === "date" && date !== ("date" in initialPlanning ? initialPlanning.date : today)) || category !== (initialCategory ?? "") || priority !== edit.priority || time !== (edit.scheduledTime?.slice(0,5) ?? "") || hasCheckbox !== edit.hasCheckbox || isEvent !== edit.isEvent || notes !== (edit.notes ?? "") || completion !== (edit.completedLocal ?? ""));
+  const [scope,setScope]=useState<SeriesScope>("single");
+  const [changeRule,setChangeRule]=useState(false);
+  const dirty = !!edit && (scope!=="single" || changeRule || title !== edit.title || planning !== ("date" in initialPlanning ? "date" : initialPlanning.list) || (planning === "date" && date !== ("date" in initialPlanning ? initialPlanning.date : today)) || category !== (initialCategory ?? "") || priority !== edit.priority || time !== (edit.scheduledTime?.slice(0,5) ?? "") || hasCheckbox !== edit.hasCheckbox || isEvent !== edit.isEvent || notes !== (edit.notes ?? "") || completion !== (edit.completedLocal ?? ""));
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   return (
     <form action={action} className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-4 sm:p-6">
+      {recurringRule && <fieldset className="space-y-2 rounded-lg border border-border p-3">
+        <legend className="px-1 text-sm font-medium">¿Qué apariciones querés editar?</legend>
+        {Object.entries(scopeLabels).map(([value,label])=><label key={value} className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value={value} checked={scope===value} onChange={()=>{setScope(value as SeriesScope);setChangeRule(false);if(value!=="single"&&"date" in initialPlanning)setDate(initialPlanning.date);}} className="accent-primary"/>{label}</label>)}
+        {scope!=="single"&&<p className="text-xs text-muted-foreground">Los ticks y datos de las apariciones ya completadas se conservan.</p>}
+      </fieldset>}
       <div className="space-y-2">
         <label htmlFor="task-title" className="text-sm font-medium">Nombre <span className="text-primary">*</span></label>
         <input id="task-title" name="title" value={title} onChange={event => setTitle(event.target.value)} required maxLength={250} placeholder="¿Qué tenés que hacer?" className={fieldClass} />
@@ -56,7 +65,7 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
         </div>
         {planning === "date" && <div className="space-y-2 sm:col-span-2">
           <label htmlFor="task-date" className="text-sm font-medium">Fecha</label>
-          <input id="task-date" name="date" type="date" required readOnly={planLocked} value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />
+          <input id="task-date" name="date" type="date" required readOnly={planLocked && scope!=="single"} value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />
         </div>}
       </div>
       <details open={edit ? true : undefined} className="group rounded-lg border border-border">
@@ -85,12 +94,15 @@ export function TaskForm({ defaults, initialPlanning, categories, initialCategor
               <input name="isEvent" type="checkbox" checked={isEvent} onChange={event => setIsEvent(event.target.checked)} className="size-5 accent-primary" /> Es un evento
             </label>
           </div>
-          {edit?.completedLocal && hasCheckbox && <div className="space-y-2">
+          {edit?.completedLocal && hasCheckbox && scope==="single" && <div className="space-y-2">
             <label htmlFor="task-completed" className="text-sm font-medium">Fecha y hora de finalización</label>
             <input id="task-completed" type="datetime-local" name="completedAt" required value={completion} onChange={event => setCompletion(event.target.value)} className={fieldClass} />
           </div>}
           {!edit && planning==="date" && isDate(date) && <RecurrenceFields key={date} date={date} fieldClass={fieldClass}/>}
-          {planLocked && <p className="text-xs text-muted-foreground">Los cambios se aplican solo a esta aparición.</p>}
+          {recurringRule && scope!=="single" && <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={changeRule} onChange={e=>setChangeRule(e.target.checked)} className="accent-primary"/> Cambiar patrón de repetición</label>
+            {changeRule && <RecurrenceFields key={scope} initial={recurringRule} date={scope==="all"?seriesStart??date:date} fieldClass={fieldClass}/>}
+          </div>}
           <div className="space-y-2">
             <label htmlFor="task-notes" className="text-sm font-medium">Notas</label>
             <textarea id="task-notes" name="notes" value={notes} onChange={event => setNotes(event.target.value)} rows={3} maxLength={10000} placeholder="Detalles opcionales" className={fieldClass + " resize-y"} />

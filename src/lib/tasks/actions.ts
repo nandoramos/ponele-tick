@@ -1,5 +1,6 @@
 "use server";
 
+import { isSeriesScope, type SeriesScope } from "@/lib/recurrence/series";
 import { parseRecurrence } from "@/lib/recurrence/rules";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -71,6 +72,12 @@ export async function updateTaskAction(id: string, _previous: TaskActionState, f
     const parsed = parseTaskInput(form, settings ?? defaultTaskSettings, false);
     if (!parsed.ok) return { error: parsed.error };
     if (parsed.task.categoryId && !(await repo.listCategories()).some(c => c.id === parsed.task.categoryId)) return { error: "Esa categoría no está disponible." };
+    const scope=form.get("scope")??"single";
+    if(!isSeriesScope(scope))return {error:"Alcance inválido."};
+    if(!current.seriesId&&scope!=="single")return {error:"Esta tarea no es recurrente."};
+    const series=current.seriesId?await repo.getSeries(current.seriesId):undefined;
+    const rule=scope!=="single"?parseRecurrence(form,scope==="all"?series?.startDate??"":current.occurrenceDate??""):{ok:true as const,rule:null};
+    if(!rule.ok)return {error:rule.error};
     let completion: Date | undefined;
     const raw = form.get("completedAt");
     if (current.completedAt && parsed.task.hasCheckbox && typeof raw === "string") {
@@ -81,7 +88,7 @@ export async function updateTaskAction(id: string, _previous: TaskActionState, f
         completion = corrected;
       }
     }
-    if (!(await repo.updateItem(id, parsed.task, completion))) return { error: "Tarea no disponible." };
+    if (!(await repo.updateItem(id, parsed.task, completion, scope, rule.rule??undefined))) return { error: "No pudimos aplicar el cambio. Si editaste el patrón, el día elegido debe coincidir con la repetición." };
   } catch { return { error: "No pudimos guardar los cambios." }; }
   refreshTaskViews(id);
   return { createdId: id };
@@ -99,12 +106,13 @@ export async function duplicateTaskAction(id: string): Promise<TaskActionState> 
   } catch { return { error: "No pudimos duplicar la tarea." }; }
 }
 
-export async function trashTaskAction(id: string, fallback: string): Promise<TaskActionState> {
+export async function trashTaskAction(id: string, fallback: string, scope:SeriesScope="single"): Promise<TaskActionState> {
   await requireAuthenticatedUser();
   if (!isCategoryId(id) || !process.env.DATABASE_URL) return { error: "Tarea no disponible." };
   try {
     const repo = await getMyRepository();
-    if (!(await repo.trashItem(id))) return { error: "Tarea no disponible." };
+    if(!isSeriesScope(scope))return {error:"Alcance inválido."};
+    if (!(await repo.trashItem(id,scope))) return { error: "Tarea no disponible." };
     refreshTaskViews();
   } catch { return { error: "No pudimos enviar la tarea a la papelera." }; }
   const safe = /^\/(hoy|este-mes|algun-dia|calendario)(\?fecha=\d{4}-\d{2}-\d{2})?$/.test(fallback) ? fallback : "/hoy";

@@ -1,3 +1,4 @@
+import type { SeriesVersion, SeriesCancellation } from "../lib/recurrence/series";
 import type { RecurrenceRule } from "../lib/recurrence/rules";
 import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp, unique, uuid } from "drizzle-orm/pg-core";
@@ -60,6 +61,8 @@ export const recurrenceSeries = pgTable("recurrence_series", {
   startDate:date("start_date",{mode:"string"}).notNull(),
   scheduledTime:time("scheduled_time"),
   rule:jsonb("rule").$type<RecurrenceRule>().notNull(),
+  versions:jsonb("versions").$type<SeriesVersion[]>().notNull().default([]),
+  cancellations:jsonb("cancellations").$type<SeriesCancellation[]>().notNull().default([]),
   createdAt:createdAt(), updatedAt:updatedAt(),
 }, t=>[
   unique("series_owner_id_unique").on(t.ownerId,t.id),
@@ -74,6 +77,9 @@ export const items = pgTable("items", {
   ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   seriesId: uuid("series_id"),
   occurrenceDate: date("occurrence_date", {mode:"string"}),
+  recurrenceException: boolean("recurrence_exception").notNull().default(false),
+  recurrenceSuppressed: boolean("recurrence_suppressed").notNull().default(false),
+  seriesDeletionId: uuid("series_deletion_id"),
   title: text("title").notNull(),
   notes: text("notes"),
   hasCheckbox: boolean("has_checkbox").notNull().default(true),
