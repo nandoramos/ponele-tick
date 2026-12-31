@@ -10,7 +10,7 @@ import { planningLabels } from "@/lib/tasks/input";
 const fieldClass="min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground outline-none focus-visible:border-primary sm:text-sm";
 const snoozeLabels:Record<number,string>={10:"10 minutos",30:"30 minutos",60:"1 hora",120:"2 horas",1440:"1 día"};
 export function PreferencesForm({values}:{values:PreferenceValues}){
- const [state,action,pending]=useActionState(savePreferencesAction,{} as PreferenceActionState);
+ const [state,action,pending]=useActionState(async(previous:PreferenceActionState,form:FormData)=>{try{return await savePreferencesAction(previous,form);}catch{return {error:"No pudimos confirmar el guardado. Revisá la conexión."};}},{} as PreferenceActionState);
  const [draft,setDraft]=useState(values);
  const [snooze,setSnooze]=useState(snoozeOptions.some(value=>value===values.snoozeMinutes)?String(values.snoozeMinutes):"custom");
  const [custom,setCustom]=useState(values.snoozeMinutes);
