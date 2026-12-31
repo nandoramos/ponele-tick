@@ -117,3 +117,7 @@ Separado de papelera. Archivar una recurrencia permite elegir una aparición o t
 ## Papelera (#17)
 
 No tiene vaciado automático. Restaura elementos individuales o lotes de una serie conservando los datos originales y la categoría si aún existe. El borrado definitivo exige confirmación desde la interfaz, se limita a elementos borrados del propietario y elimina físicamente los datos de esas apariciones. Para que una aparición recurrente purgada no vuelva a aparecer, conserva únicamente la fecha excluida o el rango cancelado permanente en la serie; si se purga una serie completa sin otros elementos asociados, también se elimina su plantilla.
+
+## Configuración (#18)
+
+Preferencias persistidas por cuenta: planificación y prioridad iniciales, orden predeterminado, primer día de semana, posposición (opciones predefinidas o minutos personalizados), avisos push y sonido. El contexto explícito de una lista o día tiene prioridad frente al valor inicial. Apariencia oscura fija y cierre de sesión Google. Los controles de avisos guardan preferencias; todavía no activan permisos ni envíos push.
