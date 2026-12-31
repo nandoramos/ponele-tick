@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { categories, items, preferences, recurrenceSeries, users } from "./schema";
+import type { SearchFilters } from "../lib/tasks/search";
 import { datesBetween } from "../lib/tasks/dates";
 import { localDate, planningKey, type Planning } from "../lib/tasks/input";
 
@@ -122,6 +123,18 @@ export function ownerRepository(db: Database, owner: Owner) {
       const today=await ownerToday();
       await materializeDate(today);
       return db.select().from(items).where(and(active,id===null?isNull(items.categoryId):eq(items.categoryId,id),or(isNull(items.seriesId),lte(items.scheduledDate,today))));
+    },
+    async searchItems(filters:SearchFilters){
+      const today=await ownerToday();await materializeDate(today);
+      return db.select().from(items).where(and(active,
+        or(isNull(items.seriesId),lte(items.scheduledDate,today)),
+        filters.text?sql`(position(lower(${filters.text}) in lower(${items.title}))>0 OR position(lower(${filters.text}) in lower(coalesce(${items.notes},'')))>0)`:undefined,
+        filters.categoryId===undefined?undefined:filters.categoryId===null?isNull(items.categoryId):eq(items.categoryId,filters.categoryId),
+        filters.priority?eq(items.priority,filters.priority):undefined,
+        filters.state==="pending"?and(eq(items.hasCheckbox,true),isNull(items.completedAt)):filters.state==="done"?and(eq(items.hasCheckbox,true),isNotNull(items.completedAt)):filters.state==="no-checkbox"?eq(items.hasCheckbox,false):undefined,
+        filters.from?gte(items.scheduledDate,filters.from):undefined,filters.to?lte(items.scheduledDate,filters.to):undefined,
+        filters.planning==="dated"?isNotNull(items.scheduledDate):filters.planning?eq(items.flexibleList,filters.planning):undefined
+      )).orderBy(asc(sql`${items.completedAt} IS NOT NULL`),asc(items.scheduledDate),asc(items.flexibleList),asc(items.manualOrder),desc(items.createdAt),asc(items.id));
     },
     async createItem(input: CreateItem) {
       const [settings] = await db.select({ defaultPriority: preferences.defaultPriority, defaultList: preferences.defaultList })
