@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { weekDates, shiftDate, datesBetween, weekLabel } from "../src/lib/tasks/dates";
+import { weekDates, shiftDate, datesBetween, weekLabel, monthGrid, shiftMonth } from "../src/lib/tasks/dates";
 test("semana cruza mes y año, respeta inicio de semana y bisiestos",()=>{
  assert.deepEqual(weekDates("2027-01-01"),["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03"]);
  assert.deepEqual(weekDates("2027-01-01","sunday"),["2026-12-27","2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"]);
@@ -9,4 +9,13 @@ test("semana cruza mes y año, respeta inicio de semana y bisiestos",()=>{
  assert.deepEqual(datesBetween("2028-02-28","2028-03-01"),["2028-02-28","2028-02-29","2028-03-01"]);
  assert.match(weekLabel("2026-12-28","2027-01-03"),/2026.*2027/);
  assert.throws(()=>datesBetween("2027-01-01","2027-04-01"));
+});
+
+test("calendario mensual: columnas correctas, meses de 28/29/30/31 días y días vecinos",()=>{
+ const days=monthGrid("2026-12-30");
+ assert.equal(days[0],"2026-11-30");assert.equal(days.at(-1),"2027-01-03");assert.equal(days.length,35);
+ const leap=monthGrid("2028-02-19","sunday");
+ assert.equal(leap[0],"2028-01-30");assert.equal(leap.at(-1),"2028-03-04");assert.ok(leap.includes("2028-02-29"));
+ assert.equal(shiftMonth("2027-01-31",1),"2027-02-28");assert.equal(shiftMonth("2027-12-31",1),"2028-01-31");
+ assert.equal(monthGrid("2027-05-05").length,42);
 });
