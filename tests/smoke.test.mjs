@@ -103,7 +103,19 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
         assert.match(html, /Más opciones/);
         assert.match(html, /Guardar tarea/);
       }
-      if (path === "/hoy") assert.match(html, /Agregar tarea/);
+      if (path === "/hoy") {
+        assert.match(html, /Agregar tarea/);
+        const ids = ["hoy-titulo", "manana-titulo", "semana-titulo"].map(id => html.indexOf('id="' + id + '"'));
+        assert.ok(ids[0] >= 0 && ids[0] < ids[1] && ids[1] < ids[2], "Hoy, Mañana y Esta semana, en ese orden");
+        const plans = [...html.matchAll(/data-list-key="([^"]+)"/g)].map(match => match[1]);
+        assert.equal(plans.length, 3);
+        assert.match(plans[0], /^date:\d{4}-\d{2}-\d{2}$/);
+        assert.match(plans[1], /^date:\d{4}-\d{2}-\d{2}$/);
+        const nextDate = new Date(plans[0].slice(5) + "T00:00:00Z");
+        nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+        assert.equal(plans[1], "date:" + nextDate.toISOString().slice(0, 10));
+        assert.equal(plans[2], "list:week");
+      }
       if (path === "/mas") {
         for (const [secondaryPath] of routes.slice(5)) assert.ok(html.includes('href="' + secondaryPath + '"'));
       }
