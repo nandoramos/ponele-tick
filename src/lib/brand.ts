@@ -1,2 +1,2 @@
 /** Static brand colors shared by metadata and the category color picker. */
-export const brand = { background: "#11120D", primary: "#D0F542" };
+export const brand = { background: "#161714", primary: "#AFCEA0" };
