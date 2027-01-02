@@ -80,7 +80,7 @@ La fila común tiene un checkbox independiente del enlace de título. El tick ac
 
 ## Detalle y planificación
 
-Detalle independiente de la navegación principal, con modo edición, cambio de planificación, corrección de finalización en zona horaria local, duplicación sin tick y borrado lógico con confirmación. El retorno usa el historial cuando se abre desde una lista; la recuperación de papelera llega en #17. Hoy actualiza la fecha al cambiar el día (también al retomar el foco), sin trasladar vencidas ni listas flexibles.
+Detalle independiente de la navegación principal, con modo edición, cambio de planificación, corrección de finalización en zona horaria local, duplicación sin tick y borrado lógico con confirmación. El retorno usa el historial cuando se abre desde una lista; la recuperación de papelera llega en #17. Hoy muestra tres listas: tareas de hoy, mañana y Esta semana (lista flexible). Actualiza las fechas al cambiar el día (también al retomar el foco), sin trasladar vencidas ni listas flexibles. Las apariciones recurrentes de mañana se muestran con el tick deshabilitado hasta que llegue su fecha.
 
 ## Orden y movimiento
 
