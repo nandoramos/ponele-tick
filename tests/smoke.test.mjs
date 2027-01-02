@@ -105,7 +105,7 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
       }
       if (path === "/hoy") {
         assert.match(html, /Agregar tarea/);
-        const ids = ["hoy-titulo", "manana-titulo", "semana-titulo"].map(id => html.indexOf('id="' + id + '"'));
+        const ids = ["hoy-titulo", "dia-titulo", "semana-titulo"].map(id => html.indexOf('id="' + id + '"'));
         assert.ok(ids[0] >= 0 && ids[0] < ids[1] && ids[1] < ids[2], "Hoy, Mañana y Esta semana, en ese orden");
         const plans = [...html.matchAll(/data-list-key="([^"]+)"/g)].map(match => match[1]);
         assert.equal(plans.length, 3);
@@ -115,6 +115,26 @@ test("Google es el único proveedor y las sesiones se aíslan por identidad veri
         nextDate.setUTCDate(nextDate.getUTCDate() + 1);
         assert.equal(plans[1], "date:" + nextDate.toISOString().slice(0, 10));
         assert.equal(plans[2], "list:week");
+        assert.match(html, /aria-label="Día anterior"/);
+        assert.match(html, /aria-label="Día siguiente"/);
+        assert.match(html, /id="dia-titulo"[^>]*>Mañana<\/h2>/);
+        const selectedDate = offset => {
+          const date = new Date(plans[0].slice(5) + "T00:00:00Z");
+          date.setUTCDate(date.getUTCDate() + offset);
+          return date.toISOString().slice(0, 10);
+        };
+        for (const [offset, heading] of [[-5, "Hace 5 días"], [0, "Hoy"], [10, "En 10 días"]]) {
+          const date = selectedDate(offset);
+          const selected = await fetch(base + "/hoy?fecha=" + date, { headers: { cookie: alice } });
+          assert.equal(selected.status, 200);
+          const selectedHtml = await selected.text();
+          assert.match(selectedHtml, new RegExp('id="dia-titulo"[^>]*>' + heading + '<\\/h2>'));
+          const selectedPlans = [...selectedHtml.matchAll(/data-list-key="([^"]+)"/g)].map(match => match[1]);
+          assert.deepEqual(selectedPlans, offset === 0 ? [plans[0], "list:week"] : [plans[0], "date:" + date, "list:week"]);
+        }
+        const invalidDate = await fetch(base + "/hoy?fecha=no-valida", { headers: { cookie: alice } });
+        assert.equal(invalidDate.status, 200);
+        assert.match(await invalidDate.text(), /id="dia-titulo"[^>]*>Mañana<\/h2>/);
       }
       if (path === "/mas") {
         for (const [secondaryPath] of routes.slice(5)) assert.ok(html.includes('href="' + secondaryPath + '"'));
