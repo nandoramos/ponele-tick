@@ -135,16 +135,16 @@ test("PWA: manifiesto instalable, iconos PNG, service worker sin caché de datos
  await withServer(false,async({base,response})=>{
   const html=await response.text();
   assert.match(html,/manifest.webmanifest/);
-  assert.match(html,/#11120D/i);
+  assert.match(html,/#161714/i);
   const manifest=await (await fetch(base+"/manifest.webmanifest")).json();
   assert.equal(manifest.display,"standalone");assert.equal(manifest.start_url,"/");assert.equal(manifest.scope,"/");
-  assert.equal(manifest.background_color,"#11120D");assert.equal(manifest.theme_color,"#11120D");
+  assert.equal(manifest.background_color,"#161714");assert.equal(manifest.theme_color,"#161714");
   for(const icon of manifest.icons){
    const response=await fetch(base+icon.src);assert.equal(response.status,200);assert.match(response.headers.get("content-type"),/image\/png/);
    const buffer=Buffer.from(await response.arrayBuffer());const [w,h]=icon.sizes.split("x").map(Number);
    assert.equal(buffer.readUInt32BE(16),w);assert.equal(buffer.readUInt32BE(20),h);
   }
   assert.ok(manifest.icons.some(i=>i.purpose==="maskable"));
-  const worker=await fetch(base+"/sw.js");assert.equal(worker.status,200);assert.match(worker.headers.get("cache-control"),/no-store/);const workerText=await worker.text();assert.match(workerText,/Sin conexión/);assert.match(workerText,/#11120D/i);assert.match(workerText,/#D0F542/i);
+  const worker=await fetch(base+"/sw.js");assert.equal(worker.status,200);assert.match(worker.headers.get("cache-control"),/no-store/);const workerText=await worker.text();assert.match(workerText,/Sin conexión/);assert.match(workerText,/#161714/i);assert.match(workerText,/#AFCEA0/i);
  });
 });

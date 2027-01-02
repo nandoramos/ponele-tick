@@ -4,28 +4,28 @@
 
 :root {
   color-scheme: dark;
-  /* Lima eléctrica — identidad visual de Ponele Tick. */
-  --background: #11120D;
-  --foreground: #F8FAED;
-  --card: #24271A;
-  --card-foreground: #F8FAED;
-  --popover: #24271A;
-  --popover-foreground: #F8FAED;
-  --primary: #D0F542;
-  --primary-foreground: #11120D;
-  --secondary: #303622;
-  --secondary-foreground: #F8FAED;
-  --muted: #2C3024;
-  --muted-foreground: #AEB49A;
-  --accent: #465621;
-  --accent-foreground: #F8FAED;
-  --destructive: #FF6860;
-  --border: #3C422E;
-  --input: #6A774E;
-  --ring: #D0F542;
-  --navigation: #1B1E14;
-  --warning: #F3D66B;
-  --warning-foreground: #11120D;
+  /* Salvia — identidad visual de Ponele Tick. */
+  --background: #161714;
+  --foreground: #F7F4E9;
+  --card: #242621;
+  --card-foreground: #F7F4E9;
+  --popover: #242621;
+  --popover-foreground: #F7F4E9;
+  --primary: #AFCEA0;
+  --primary-foreground: #161714;
+  --secondary: #30362D;
+  --secondary-foreground: #F7F4E9;
+  --muted: #2C3029;
+  --muted-foreground: #B0B7A6;
+  --accent: #40503D;
+  --accent-foreground: #F7F4E9;
+  --destructive: #F18173;
+  --border: #3D4439;
+  --input: #6E7A68;
+  --ring: #AFCEA0;
+  --navigation: #1C1F1A;
+  --warning: #E3CC88;
+  --warning-foreground: #161714;
   --radius: 0.65rem;
 }
 
@@ -60,7 +60,7 @@
   body { @apply bg-background text-foreground; }
 }
 
-/* Task completion: dark lime fill and electric-lime tick, without changing form checkboxes. */
+/* Task completion: sage fill and sage-green tick, without changing form checkboxes. */
 @layer components {
   .task-tick {
     appearance: none;
